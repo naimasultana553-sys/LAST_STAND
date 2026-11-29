@@ -37,3 +37,5 @@ stacktrace.log
 *.apk
 *.aab
 *.unitypackage
+laststand-verify-result.txt
+laststand-playmode-results.xml

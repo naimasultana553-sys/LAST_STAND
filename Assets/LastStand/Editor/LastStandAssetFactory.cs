@@ -1,0 +1,1099 @@
+using System;
+using System.IO;
+using System.Text;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.TextCore.LowLevel;
+
+namespace LastStand.Editor
+{
+    /// <summary>
+    /// Generates every dependency of the playable scene from code: grimy PBR-ish textures,
+    /// synthesized audio, TMP font, URP volume profile and placeholder prefabs.
+    /// Replace any of these through AssetSlots without touching gameplay code.
+    /// </summary>
+    public static class LastStandAssetFactory
+    {
+        public const string Root = "Assets/LastStand";
+        public const string Textures = Root + "/Textures";
+        public const string Materials = Root + "/Materials";
+        public const string Meshes = Root + "/Meshes";
+        public const string Audio = Root + "/Audio/Generated";
+        public const string Prefabs = Root + "/Prefabs";
+        public const string ZombiePrefabs = Prefabs + "/Zombies";
+        public const string UI = Root + "/UI";
+        public const string Settings = Root + "/Settings";
+        public const string Scenes = Root + "/Scenes";
+
+        public static Material Concrete;
+        public static Material ConcreteDark;
+        public static Material Rust;
+        public static Material Metal;
+        public static Material Wood;
+        public static Material Cloth;
+        public static Material ClothOlive;
+        public static Material ClothFemale;
+        public static Material Skin;
+        public static Material SkinBrute;
+        public static Material SkinBruised;
+        public static Material EyeSocket;
+        public static Material EyeCloud;
+        public static Material ScarTissue;
+        public static Material TornCloth;
+        public static Material Blood;
+        public static Material Hair;
+        public static Material Weapon;
+        public static Material Stock;
+        public static Material Glove;
+        public static Material Muzzle;
+        public static Material Dust;
+        public static Material Silhouette;
+        public static Material LampGlow;
+        public static Material Glass;
+
+        public static TMP_FontAsset Font;
+        public static VolumeProfile VolumeProfile;
+
+        public static AudioClip Heartbeat;
+        public static AudioClip Growl;
+        public static AudioClip Stinger;
+        public static AudioClip AmbientDrone;
+        public static AudioClip Gunshot;
+        public static AudioClip Reload;
+        public static AudioClip FleshHit;
+        public static AudioClip Footstep;
+        public static AudioClip ZombieAttack;
+        public static AudioClip Pickup;
+        public static AudioClip UiClick;
+
+        public static GameObject ZombieRegular;
+        public static GameObject ZombieRunner;
+        public static GameObject ZombieBrute;
+        public static GameObject ZombieFemale;
+        public static GameObject Rifle;
+        public static GameObject HealthPickup;
+        public static GameObject AmmoPickup;
+        public static GameObject BloodDecal;
+        public static GameObject Impact;
+        public static Sprite VignetteSprite;
+
+        public static void CreateAll()
+        {
+            PrepareFolders();
+            CreateTextures();
+            CreateMaterials();
+            Font = CreateFont();
+            VolumeProfile = CreateVolumeProfile();
+            CreateAudio();
+            BloodDecal = CreateBloodDecalPrefab();
+            Impact = CreateImpactPrefab();
+            ZombieRegular = CreateZombiePrefab(ZombieKind.Shambler, 1.0f, 1.0f, 1.0f, "Zombie_Regular");
+            ZombieRunner = CreateZombiePrefab(ZombieKind.Runner, 0.88f, 1.08f, 0.9f, "Zombie_Fast");
+            ZombieBrute = CreateZombiePrefab(ZombieKind.Brute, 1.22f, 1.16f, 1.22f, "Zombie_Heavy");
+            ZombieFemale = CreateZombiePrefab(ZombieKind.Female, 0.92f, 1.02f, 0.86f, "Zombie_Female");
+            Rifle = CreateRiflePrefab();
+            HealthPickup = CreatePickupPrefab(PickupKind.Health);
+            AmmoPickup = CreatePickupPrefab(PickupKind.Ammo);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        public static void PrepareFolders()
+        {
+            EnsureFolder(Root);
+            EnsureFolder(Textures);
+            EnsureFolder(Materials);
+            EnsureFolder(Meshes);
+            EnsureFolder(Audio);
+            EnsureFolder(Prefabs);
+            EnsureFolder(ZombiePrefabs);
+            EnsureFolder(UI);
+            EnsureFolder(Settings);
+            EnsureFolder(Scenes);
+        }
+
+        static void EnsureFolder(string assetPath)
+        {
+            if (AssetDatabase.IsValidFolder(assetPath)) return;
+            string parent = Path.GetDirectoryName(assetPath).Replace('\\', '/');
+            string name = Path.GetFileName(assetPath);
+            if (!AssetDatabase.IsValidFolder(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, name);
+        }
+
+        static string FullPath(string assetPath)
+        {
+            string relative = assetPath.StartsWith("Assets/") ? assetPath.Substring("Assets/".Length) : assetPath;
+            return Path.Combine(Application.dataPath, relative.Replace('/', Path.DirectorySeparatorChar));
+        }
+
+        static void Delete(string assetPath)
+        {
+            if (AssetDatabase.LoadMainAssetAtPath(assetPath) != null)
+                AssetDatabase.DeleteAsset(assetPath);
+        }
+
+        // ---------------------------------------------------------------- textures
+
+        static void CreateTextures()
+        {
+            CreateNoiseTexture(Textures + "/Concrete.png", 256, new Color(0.24f, 0.25f, 0.245f), new Color(0.12f, 0.13f, 0.125f), 0.055f, 0.7f, false);
+            CreateNoiseTexture(Textures + "/Concrete_N.png", 256, Color.white, Color.white, 0.09f, 0.55f, true);
+            CreateNoiseTexture(Textures + "/Rust.png", 256, new Color(0.24f, 0.13f, 0.075f), new Color(0.52f, 0.24f, 0.09f), 0.035f, 0.9f, false);
+            CreateNoiseTexture(Textures + "/Metal.png", 256, new Color(0.14f, 0.15f, 0.155f), new Color(0.28f, 0.29f, 0.3f), 0.07f, 0.5f, false);
+            CreateNoiseTexture(Textures + "/Wood.png", 256, new Color(0.19f, 0.14f, 0.09f), new Color(0.34f, 0.24f, 0.14f), 0.045f, 0.75f, false);
+            CreateNoiseTexture(Textures + "/Cloth.png", 256, new Color(0.13f, 0.14f, 0.135f), new Color(0.22f, 0.23f, 0.21f), 0.1f, 0.6f, false);
+            CreateSkinTexture();
+            CreateNoiseTexture(Textures + "/Skin_N.png", 256, Color.white, Color.white, 0.16f, 0.7f, true);
+            CreateVignetteTexture();
+        }
+
+        static Texture2D CreateNoiseTexture(string assetPath, int size, Color low, Color high, float frequency, float strength, bool normalMap)
+        {
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            float[,] heights = new float[size, size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float n = Mathf.PerlinNoise(x * frequency, y * frequency);
+                    n = n * 0.62f + Mathf.PerlinNoise(x * frequency * 3.1f, y * frequency * 3.1f) * 0.25f;
+                    n += Mathf.PerlinNoise(x * frequency * 7.7f, y * frequency * 7.7f) * 0.13f;
+                    heights[x, y] = n;
+                    if (!normalMap)
+                        texture.SetPixel(x, y, Color.Lerp(low, high, Mathf.Clamp01(n * strength)));
+                }
+            }
+
+            if (normalMap)
+            {
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float left = heights[(x - 1 + size) % size, y];
+                        float right = heights[(x + 1) % size, y];
+                        float down = heights[x, (y - 1 + size) % size];
+                        float up = heights[x, (y + 1) % size];
+                        Vector3 normal = new Vector3((left - right) * 2.4f, (down - up) * 2.4f, 1f).normalized;
+                        texture.SetPixel(x, y, new Color(normal.x * 0.5f + 0.5f, normal.y * 0.5f + 0.5f, normal.z * 0.5f + 0.5f, 1f));
+                    }
+                }
+            }
+
+            texture.Apply();
+            WritePng(assetPath, texture);
+            UnityEngine.Object.DestroyImmediate(texture);
+
+            TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = normalMap ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                importer.sRGBTexture = !normalMap;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.maxTextureSize = size;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+        }
+
+        static void CreateSkinTexture()
+        {
+            const int size = 256;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float coarse = Mathf.PerlinNoise(x * 0.018f + 3f, y * 0.018f + 9f);
+                    float pores = Mathf.PerlinNoise(x * 0.09f + 21f, y * 0.09f + 33f);
+                    float n = coarse * 0.72f + pores * 0.28f;
+                    Color color = Color.Lerp(new Color(0.18f, 0.21f, 0.185f), new Color(0.36f, 0.4f, 0.35f), n);
+
+                    float bruise = Mathf.PerlinNoise(x * 0.028f + 17f, y * 0.028f + 29f);
+                    if (bruise > 0.62f)
+                        color = Color.Lerp(color, new Color(0.14f, 0.115f, 0.13f), Mathf.InverseLerp(0.62f, 1f, bruise) * 0.55f);
+
+                    float veinWave = Mathf.Sin(x * 0.11f + Mathf.PerlinNoise(x * 0.015f + 5f, y * 0.015f + 11f) * 10f + y * 0.018f);
+                    float vein = 1f - Mathf.SmoothStep(0f, 0.085f, Mathf.Abs(veinWave));
+                    color = Color.Lerp(color, new Color(0.11f, 0.045f, 0.05f), vein * 0.4f);
+
+                    float pallor = Mathf.PerlinNoise(x * 0.008f + 41f, y * 0.008f + 13f);
+                    color = Color.Lerp(color, new Color(0.42f, 0.45f, 0.4f), Mathf.InverseLerp(0.65f, 0.9f, pallor) * 0.18f);
+
+                    texture.SetPixel(x, y, color);
+                }
+            }
+
+            texture.Apply();
+            string assetPath = Textures + "/Skin.png";
+            WritePng(assetPath, texture);
+            UnityEngine.Object.DestroyImmediate(texture);
+
+            TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.maxTextureSize = size;
+                importer.SaveAndReimport();
+            }
+        }
+
+        static void CreateVignetteTexture()
+        {
+            const int size = 256;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = ((float)x / size - 0.5f) * 2f;
+                    float dy = ((float)y / size - 0.5f) * 2f;
+                    float radius = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1.05f, radius));
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            texture.Apply();
+            string assetPath = Textures + "/DamageVignette.png";
+            WritePng(assetPath, texture);
+            UnityEngine.Object.DestroyImmediate(texture);
+
+            TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+            }
+            VignetteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+        }
+
+        static void WritePng(string assetPath, Texture2D texture)
+        {
+            string full = FullPath(assetPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            File.WriteAllBytes(full, texture.EncodeToPNG());
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        // ---------------------------------------------------------------- materials
+
+        static void CreateMaterials()
+        {
+            Texture2D concreteTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Concrete.png");
+            Texture2D concreteNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Concrete_N.png");
+            Texture2D rustTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Rust.png");
+            Texture2D metalTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Metal.png");
+            Texture2D woodTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Wood.png");
+            Texture2D clothTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Cloth.png");
+            Texture2D skinTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Skin.png");
+            Texture2D skinNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Skin_N.png");
+
+            Concrete = CreateLit(Materials + "/M_Concrete.mat", new Color(0.42f, 0.43f, 0.42f), 0f, 0.18f, concreteTex, concreteNormal, new Vector2(6f, 6f));
+            ConcreteDark = CreateLit(Materials + "/M_ConcreteDark.mat", new Color(0.16f, 0.17f, 0.175f), 0f, 0.12f, concreteTex, concreteNormal, new Vector2(4f, 4f));
+            Rust = CreateLit(Materials + "/M_Rust.mat", new Color(0.62f, 0.38f, 0.22f), 0.35f, 0.24f, rustTex, null, new Vector2(3f, 3f));
+            Metal = CreateLit(Materials + "/M_Metal.mat", new Color(0.32f, 0.34f, 0.35f), 0.72f, 0.28f, metalTex, null, new Vector2(2f, 2f));
+            Wood = CreateLit(Materials + "/M_Wood.mat", new Color(0.45f, 0.32f, 0.19f), 0f, 0.2f, woodTex, null, new Vector2(2f, 2f));
+            Cloth = CreateLit(Materials + "/M_Cloth.mat", new Color(0.22f, 0.23f, 0.21f), 0f, 0.07f, clothTex, null, new Vector2(2f, 2f));
+            ClothOlive = CreateLit(Materials + "/M_ClothOlive.mat", new Color(0.2f, 0.23f, 0.16f), 0f, 0.08f, clothTex, null, new Vector2(2f, 2f));
+            ClothFemale = CreateLit(Materials + "/M_ClothFemale.mat", new Color(0.2f, 0.17f, 0.19f), 0f, 0.09f, clothTex, null, new Vector2(2f, 2f));
+            TornCloth = CreateLit(Materials + "/M_TornCloth.mat", new Color(0.16f, 0.155f, 0.14f), 0f, 0.05f, clothTex, null, new Vector2(3f, 3f));
+
+            Skin = CreateLit(Materials + "/M_SkinSick.mat", new Color(0.82f, 0.86f, 0.8f), 0f, 0.12f, skinTex, skinNormal, new Vector2(1.4f, 1.4f));
+            SkinBrute = CreateLit(Materials + "/M_SkinBrute.mat", new Color(0.66f, 0.7f, 0.62f), 0f, 0.09f, skinTex, skinNormal, new Vector2(1.6f, 1.6f));
+            SkinBruised = CreateLit(Materials + "/M_SkinBruised.mat", new Color(0.55f, 0.5f, 0.52f), 0f, 0.1f, skinTex, skinNormal, new Vector2(1.4f, 1.4f));
+            EyeSocket = CreateLit(Materials + "/M_EyeSocket.mat", new Color(0.035f, 0.045f, 0.04f), 0f, 0.05f, null, null, Vector2.one);
+            EyeCloud = CreateLit(Materials + "/M_CloudedEye.mat", new Color(0.33f, 0.37f, 0.35f), 0f, 0.55f, null, null, Vector2.one);
+            ScarTissue = CreateLit(Materials + "/M_ScarTissue.mat", new Color(0.22f, 0.04f, 0.04f), 0f, 0.28f, null, null, Vector2.one);
+            Skin.SetFloat("_BumpScale", 0.35f);
+            SkinBrute.SetFloat("_BumpScale", 0.42f);
+            SkinBruised.SetFloat("_BumpScale", 0.45f);
+
+            Blood = CreateLit(Materials + "/M_Blood.mat", new Color(0.12f, 0.012f, 0.01f), 0f, 0.06f, null, null, Vector2.one);
+            Hair = CreateLit(Materials + "/M_Hair.mat", new Color(0.09f, 0.075f, 0.065f), 0f, 0.1f, null, null, Vector2.one);
+            Weapon = CreateLit(Materials + "/M_Weapon.mat", new Color(0.075f, 0.08f, 0.085f), 0.82f, 0.22f, metalTex, null, new Vector2(2f, 2f));
+            Stock = CreateLit(Materials + "/M_Stock.mat", new Color(0.13f, 0.115f, 0.09f), 0.05f, 0.18f, woodTex, null, new Vector2(1f, 1f));
+            Glove = CreateLit(Materials + "/M_Glove.mat", new Color(0.1f, 0.105f, 0.095f), 0f, 0.16f, clothTex, null, new Vector2(1f, 1f));
+            Glass = CreateLit(Materials + "/M_Glass.mat", new Color(0.035f, 0.055f, 0.06f), 0.2f, 0.7f, null, null, Vector2.one);
+            Silhouette = CreateLit(Materials + "/M_Silhouette.mat", new Color(0.018f, 0.022f, 0.02f), 0f, 0.05f, null, null, Vector2.one);
+            LampGlow = CreateEmissive(Materials + "/M_LampGlow.mat", new Color(0.85f, 0.68f, 0.4f), 2.4f);
+            Muzzle = CreateParticlesMaterial(Materials + "/M_MuzzleFlash.mat", new Color(1f, 0.58f, 0.18f, 0.95f));
+            Dust = CreateParticlesMaterial(Materials + "/M_Dust.mat", new Color(0.55f, 0.56f, 0.5f, 0.12f));
+        }
+
+        static Material CreateLit(string path, Color color, float metallic, float smoothness, Texture2D albedo, Texture2D normal, Vector2 tiling)
+        {
+            Delete(path);
+            Material material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.name = Path.GetFileNameWithoutExtension(path);
+            material.SetColor("_BaseColor", color);
+            material.SetFloat("_Metallic", metallic);
+            material.SetFloat("_Smoothness", smoothness);
+            if (albedo != null)
+            {
+                material.SetTexture("_BaseMap", albedo);
+                material.SetTextureScale("_BaseMap", tiling);
+            }
+            if (normal != null)
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetTextureScale("_BumpMap", tiling);
+                material.SetFloat("_BumpScale", 0.75f);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        static Material CreateEmissive(string path, Color color, float intensity)
+        {
+            Delete(path);
+            Material material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.name = Path.GetFileNameWithoutExtension(path);
+            material.SetColor("_BaseColor", color * 0.2f);
+            material.SetColor("_EmissionColor", color * intensity);
+            material.EnableKeyword("_EMISSION");
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        static Material CreateParticlesMaterial(string path, Color color)
+        {
+            Delete(path);
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
+            Material material = new Material(shader);
+            material.name = Path.GetFileNameWithoutExtension(path);
+            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+            material.renderQueue = 3000;
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        // ---------------------------------------------------------------- font + volume
+
+        static TMP_FontAsset CreateFont()
+        {
+            // The imported TMP essentials contain a properly persisted atlas. Generating one
+            // from an OS font here leaves the atlas texture transient, so use the shipped SDF font.
+            Delete(UI + "/LastStandFont.asset");
+
+            TMP_FontAsset fontAsset = TMP_Settings.defaultFontAsset;
+            if (fontAsset == null)
+                fontAsset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
+                    "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+
+            if (fontAsset == null)
+                Debug.LogWarning("Last Stand: TMP font asset missing; install TMP Essential Resources.");
+
+            return fontAsset;
+        }
+
+        static VolumeProfile CreateVolumeProfile()
+        {
+            string path = Settings + "/LastStandVolume.asset";
+            Delete(path);
+            VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = "LastStandVolume";
+
+            Bloom bloom = profile.Add<Bloom>(true);
+            bloom.intensity.Override(0.42f);
+            bloom.threshold.Override(1.05f);
+            bloom.scatter.Override(0.55f);
+
+            Vignette vignette = profile.Add<Vignette>(true);
+            vignette.color.Override(new Color(0.012f, 0.015f, 0.013f));
+            vignette.intensity.Override(0.42f);
+            vignette.smoothness.Override(0.62f);
+
+            ColorAdjustments color = profile.Add<ColorAdjustments>(true);
+            color.postExposure.Override(-0.35f);
+            color.contrast.Override(18f);
+            color.saturation.Override(-28f);
+            color.colorFilter.Override(new Color(0.86f, 0.91f, 0.88f));
+
+            FilmGrain grain = profile.Add<FilmGrain>(true);
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.32f);
+            grain.response.Override(0.72f);
+
+            Tonemapping tonemapping = profile.Add<Tonemapping>(true);
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            AssetDatabase.CreateAsset(profile, path);
+            AssetDatabase.SaveAssets();
+            return AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+        }
+
+        // ---------------------------------------------------------------- audio
+
+        static void CreateAudio()
+        {
+            Heartbeat = WriteClip("Heartbeat.wav", SynthHeartbeat(22050), 22050);
+            Growl = WriteClip("Growl.wav", SynthGrowl(22050), 22050);
+            Stinger = WriteClip("Stinger.wav", SynthStinger(22050), 22050);
+            AmbientDrone = WriteClip("AmbientDrone.wav", SynthDrone(22050), 22050);
+            Gunshot = WriteClip("Gunshot.wav", SynthGunshot(22050), 22050);
+            Reload = WriteClip("Reload.wav", SynthReload(22050), 22050);
+            FleshHit = WriteClip("FleshHit.wav", SynthFleshHit(22050), 22050);
+            Footstep = WriteClip("Footstep.wav", SynthFootstep(22050), 22050);
+            ZombieAttack = WriteClip("ZombieAttack.wav", SynthZombieAttack(22050), 22050);
+            Pickup = WriteClip("Pickup.wav", SynthPickup(22050), 22050);
+            UiClick = WriteClip("UiClick.wav", SynthClick(22050), 22050);
+        }
+
+        static AudioClip WriteClip(string fileName, float[] samples, int sampleRate)
+        {
+            string assetPath = Audio + "/" + fileName;
+            string full = FullPath(assetPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+
+            using (MemoryStream stream = new MemoryStream())
+            using (BinaryWriter writer = new BinaryWriter(stream))
+            {
+                int dataSize = samples.Length * 2;
+                writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+                writer.Write(36 + dataSize);
+                writer.Write(Encoding.ASCII.GetBytes("WAVE"));
+                writer.Write(Encoding.ASCII.GetBytes("fmt "));
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)1);
+                writer.Write(sampleRate);
+                writer.Write(sampleRate * 2);
+                writer.Write((short)2);
+                writer.Write((short)16);
+                writer.Write(Encoding.ASCII.GetBytes("data"));
+                writer.Write(dataSize);
+                for (int i = 0; i < samples.Length; i++)
+                    writer.Write((short)(Mathf.Clamp(samples[i], -1f, 1f) * 32767f));
+                writer.Flush();
+                File.WriteAllBytes(full, stream.ToArray());
+            }
+
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+            AudioImporter importer = AssetImporter.GetAtPath(assetPath) as AudioImporter;
+            if (importer != null)
+            {
+                AudioImporterSampleSettings settings = importer.defaultSampleSettings;
+                settings.loadType = AudioClipLoadType.DecompressOnLoad;
+                settings.compressionFormat = AudioCompressionFormat.PCM;
+                importer.defaultSampleSettings = settings;
+                importer.forceToMono = true;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(assetPath);
+        }
+
+        static float[] SynthHeartbeat(int rate)
+        {
+            float[] data = new float[rate];
+            System.Random noise = new System.Random(11);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                float a = Thump(t, 0.02f, 44f, 11f) * 0.85f;
+                float b = Thump(t, 0.25f, 36f, 13f) * 0.62f;
+                float grit = ((float)noise.NextDouble() * 2f - 1f) * 0.035f * Mathf.Exp(-t * 5f);
+                data[i] = a + b + grit;
+            }
+            return data;
+        }
+
+        static float[] SynthGrowl(int rate)
+        {
+            float[] data = new float[rate * 2];
+            System.Random noise = new System.Random(23);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                float modulation = 0.65f + 0.35f * Mathf.Sin(t * 5.3f) * Mathf.Sin(t * 1.7f);
+                float low = Mathf.Sin(t * 58f * Mathf.PI * 2f) * 0.45f;
+                float sub = Mathf.Sin(t * 31f * Mathf.PI * 2f) * 0.35f;
+                float grit = ((float)noise.NextDouble() * 2f - 1f) * 0.22f;
+                data[i] = (low + sub + grit) * modulation * FadeEdges(t, 2f, 0.25f);
+            }
+            return data;
+        }
+
+        static float[] SynthStinger(int rate)
+        {
+            float[] data = new float[rate];
+            System.Random noise = new System.Random(7);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                float decay = Mathf.Exp(-t * 3.8f);
+                float hit = Mathf.Sin(t * 92f * Mathf.PI * 2f) * 0.5f;
+                float dissonance = Mathf.Sin(t * 131f * Mathf.PI * 2f) * 0.3f + Mathf.Sin(t * 187f * Mathf.PI * 2f) * 0.2f;
+                float grit = ((float)noise.NextDouble() * 2f - 1f) * 0.45f * Mathf.Exp(-t * 14f);
+                data[i] = (hit + dissonance + grit) * decay;
+            }
+            return data;
+        }
+
+        static float[] SynthDrone(int rate)
+        {
+            int length = rate * 6;
+            float[] data = new float[length];
+            System.Random noise = new System.Random(41);
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / rate;
+                float hum = Mathf.Sin(t * 47f * Mathf.PI * 2f) * 0.28f + Mathf.Sin(t * 53f * Mathf.PI * 2f) * 0.22f;
+                float air = ((float)noise.NextDouble() * 2f - 1f) * 0.05f;
+                data[i] = (hum + air) * FadeEdges(t, 6f, 0.6f);
+            }
+            return data;
+        }
+
+        static float[] SynthGunshot(int rate)
+        {
+            float[] data = new float[rate / 2];
+            System.Random noise = new System.Random(3);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                float burst = ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 38f);
+                float body = Mathf.Sin(t * 78f * Mathf.PI * 2f) * Mathf.Exp(-t * 22f) * 0.6f;
+                data[i] = burst * 0.82f + body;
+            }
+            return data;
+        }
+
+        static float[] SynthReload(int rate)
+        {
+            float[] data = new float[rate];
+            System.Random noise = new System.Random(17);
+            float[] clicks = { 0.08f, 0.34f, 0.61f, 0.82f };
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                float sample = 0f;
+                foreach (float at in clicks)
+                    sample += Click(t, at, noise) * 0.6f;
+                data[i] = sample;
+            }
+            return data;
+        }
+
+        static float[] SynthFleshHit(int rate)
+        {
+            float[] data = new float[rate / 5];
+            System.Random noise = new System.Random(29);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                data[i] = Mathf.Sin(t * 62f * Mathf.PI * 2f) * Mathf.Exp(-t * 30f) * 0.7f +
+                          ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 42f) * 0.35f;
+            }
+            return data;
+        }
+
+        static float[] SynthFootstep(int rate)
+        {
+            float[] data = new float[rate / 6];
+            System.Random noise = new System.Random(53);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                data[i] = ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 34f) * 0.42f +
+                          Mathf.Sin(t * 48f * Mathf.PI * 2f) * Mathf.Exp(-t * 28f) * 0.3f;
+            }
+            return data;
+        }
+
+        static float[] SynthZombieAttack(int rate)
+        {
+            float[] data = new float[rate / 2];
+            System.Random noise = new System.Random(67);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                float growl = Mathf.Sin(t * 43f * Mathf.PI * 2f) * 0.4f;
+                float swipe = ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-Mathf.Pow((t - 0.24f) * 12f, 2f)) * 0.5f;
+                data[i] = (growl + swipe) * Mathf.Exp(-t * 3.5f);
+            }
+            return data;
+        }
+
+        static float[] SynthPickup(int rate)
+        {
+            float[] data = new float[rate / 2];
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                data[i] = (Mathf.Sin(t * 440f * Mathf.PI * 2f) + Mathf.Sin(t * 660f * Mathf.PI * 2f) * 0.5f) * Mathf.Exp(-t * 12f) * 0.35f;
+            }
+            return data;
+        }
+
+        static float[] SynthClick(int rate)
+        {
+            float[] data = new float[rate / 12];
+            System.Random noise = new System.Random(89);
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / rate;
+                data[i] = ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 90f) * 0.5f;
+            }
+            return data;
+        }
+
+        static float Thump(float time, float start, float frequency, float decay)
+        {
+            float t = time - start;
+            if (t < 0f) return 0f;
+            return Mathf.Sin(t * frequency * Mathf.PI * 2f) * Mathf.Exp(-t * decay);
+        }
+
+        static float Click(float time, float at, System.Random noise)
+        {
+            float t = time - at;
+            if (t < 0f || t > 0.035f) return 0f;
+            return ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 120f);
+        }
+
+        static float FadeEdges(float time, float total, float fade)
+        {
+            return Mathf.Clamp01(Mathf.Min(time / fade, (total - time) / fade));
+        }
+
+        // ---------------------------------------------------------------- prefabs
+
+        static Mesh CreateOrganicMesh(string name, float seed, float roughness)
+        {
+            const int rings = 12;
+            const int segments = 16;
+            string path = Meshes + "/" + name + ".asset";
+            Delete(path);
+
+            int rows = rings + 1;
+            int cols = segments + 1;
+            Vector3[] vertices = new Vector3[rows * cols];
+            Vector2[] uvs = new Vector2[rows * cols];
+            int[] triangles = new int[rings * segments * 6];
+
+            for (int y = 0; y < rows; y++)
+            {
+                float v = (float)y / rings;
+                float theta = v * Mathf.PI;
+                for (int x = 0; x < cols; x++)
+                {
+                    float u = (float)x / segments;
+                    float phi = u * Mathf.PI * 2f;
+                    Vector3 unit = new Vector3(
+                        Mathf.Sin(theta) * Mathf.Cos(phi),
+                        Mathf.Cos(theta),
+                        Mathf.Sin(theta) * Mathf.Sin(phi));
+
+                    float coarse = Mathf.PerlinNoise(seed + unit.x * 1.7f + 11f, seed + unit.y * 2.3f + 7f);
+                    float fine = Mathf.PerlinNoise(seed + unit.z * 4.1f + 31f, seed + unit.y * 5.3f + 19f);
+                    float wrinkle = Mathf.Sin((unit.y * 6f + unit.x * 2f + seed) * 3.1f) * 0.5f + 0.5f;
+                    float radius = 1f
+                        + (coarse - 0.5f) * roughness
+                        + (fine - 0.5f) * roughness * 0.55f
+                        + (wrinkle - 0.5f) * roughness * 0.18f;
+
+                    int index = y * cols + x;
+                    vertices[index] = unit * radius;
+                    uvs[index] = new Vector2(u, 1f - v);
+                }
+            }
+
+            int triangle = 0;
+            for (int y = 0; y < rings; y++)
+            {
+                for (int x = 0; x < segments; x++)
+                {
+                    int a = y * cols + x;
+                    int b = a + cols;
+                    triangles[triangle++] = a;
+                    triangles[triangle++] = a + 1;
+                    triangles[triangle++] = b;
+                    triangles[triangle++] = a + 1;
+                    triangles[triangle++] = b + 1;
+                    triangles[triangle++] = b;
+                }
+            }
+
+            Mesh mesh = new Mesh { name = name };
+            mesh.vertices = vertices;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        static GameObject CreateOrganic(Transform parent, string name, Mesh mesh, Vector3 localPosition, Vector3 localScale, Material material, bool headCollider)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = localScale;
+
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+
+            if (headCollider)
+            {
+                SphereCollider sphere = go.AddComponent<SphereCollider>();
+                sphere.radius = 0.94f;
+            }
+
+            return go;
+        }
+
+        static void CreateFinger(Transform parent, string name, Vector3 localPosition, Vector3 euler, float length, float radius, Material material)
+        {
+            GameObject finger = CreatePrimitive(parent, name, PrimitiveType.Capsule, localPosition,
+                new Vector3(radius * 2f, length * 0.5f, radius * 2f), material, false);
+            finger.transform.localRotation = Quaternion.Euler(euler);
+        }
+
+        static void CreateTornStrip(Transform parent, string name, Vector3 localPosition, Vector3 localScale, Vector3 euler, Material material)
+        {
+            GameObject strip = CreatePrimitive(parent, name, PrimitiveType.Cube, localPosition, localScale, material, false);
+            strip.transform.localRotation = Quaternion.Euler(euler);
+        }
+
+        static GameObject CreateZombiePrefab(ZombieKind kind, float width, float height, float depth, string prefabName)
+        {
+            string path = ZombiePrefabs + "/" + prefabName + ".prefab";
+            Delete(path);
+
+            float seed = prefabName.Length * 3.7f + (int)kind * 5.3f;
+            bool female = kind == ZombieKind.Female;
+            bool brute = kind == ZombieKind.Brute;
+            bool runner = kind == ZombieKind.Runner;
+
+            GameObject root = new GameObject(prefabName);
+            NavMeshAgent agent = root.AddComponent<NavMeshAgent>();
+            agent.radius = 0.32f * width;
+            agent.height = 1.82f * height;
+            agent.speed = 1.6f;
+            agent.acceleration = 8f;
+            agent.angularSpeed = 320f;
+            agent.stoppingDistance = 1.2f;
+            agent.autoBraking = true;
+
+            CapsuleCollider body = root.AddComponent<CapsuleCollider>();
+            body.radius = 0.36f * width;
+            body.height = 1.82f * height;
+            body.center = new Vector3(0f, 0.91f * height, 0f);
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.transform.SetParent(root.transform, false);
+            visualRoot.transform.localScale = new Vector3(width, height, depth);
+            visualRoot.transform.localRotation = Quaternion.Euler(8f, 0f, female ? -2f : (brute ? 1f : 2f));
+
+            Material skinMat = brute ? SkinBrute : (runner ? SkinBruised : Skin);
+            Material clothMat = brute ? ClothOlive : (female ? ClothFemale : Cloth);
+
+            Mesh torsoMesh = CreateOrganicMesh(prefabName + "_Torso", seed + 1f, 0.2f);
+            Mesh pelvisMesh = CreateOrganicMesh(prefabName + "_Pelvis", seed + 1.4f, 0.16f);
+            Mesh headMesh = CreateOrganicMesh(prefabName + "_Head", seed + 2f, 0.14f);
+            Mesh neckMesh = CreateOrganicMesh(prefabName + "_Neck", seed + 2.6f, 0.1f);
+            Mesh upperArmMeshL = CreateOrganicMesh(prefabName + "_UpperArmL", seed + 3f, 0.16f);
+            Mesh upperArmMeshR = CreateOrganicMesh(prefabName + "_UpperArmR", seed + 3.3f, 0.16f);
+            Mesh forearmMeshL = CreateOrganicMesh(prefabName + "_ForearmL", seed + 3.6f, 0.18f);
+            Mesh forearmMeshR = CreateOrganicMesh(prefabName + "_ForearmR", seed + 3.9f, 0.18f);
+            Mesh handMeshL = CreateOrganicMesh(prefabName + "_HandL", seed + 4.2f, 0.12f);
+            Mesh handMeshR = CreateOrganicMesh(prefabName + "_HandR", seed + 4.5f, 0.12f);
+            Mesh thighMeshL = CreateOrganicMesh(prefabName + "_ThighL", seed + 5f, 0.18f);
+            Mesh thighMeshR = CreateOrganicMesh(prefabName + "_ThighR", seed + 5.3f, 0.18f);
+            Mesh shinMeshL = CreateOrganicMesh(prefabName + "_ShinL", seed + 5.6f, 0.2f);
+            Mesh shinMeshR = CreateOrganicMesh(prefabName + "_ShinR", seed + 5.9f, 0.2f);
+
+            GameObject torsoObject = CreateOrganic(visualRoot.transform, "Torso", torsoMesh,
+                new Vector3(0f, 1.16f, 0.02f), new Vector3(0.24f, 0.37f, 0.17f), clothMat, false);
+            Transform torso = torsoObject.transform;
+
+            CreateOrganic(visualRoot.transform, "Pelvis", pelvisMesh,
+                new Vector3(0f, 0.84f, 0f), new Vector3(0.2f, 0.16f, 0.15f), clothMat, false);
+            CreateOrganic(torso, "Neck", neckMesh,
+                new Vector3(0f, 0.5f, 0.02f), new Vector3(0.072f, 0.11f, 0.072f), skinMat, false);
+
+            CreatePrimitive(torso, "RibGore", PrimitiveType.Sphere, new Vector3(0.02f, 0.03f, 0.155f),
+                new Vector3(0.15f, 0.12f, 0.035f), Blood, false);
+            CreateTornStrip(torso, "ChestTear", new Vector3(-0.09f, 0.12f, 0.155f), new Vector3(0.045f, 0.22f, 0.012f), new Vector3(0f, 0f, -14f), ScarTissue);
+            CreateTornStrip(torso, "BellyTear", new Vector3(0.08f, -0.16f, 0.15f), new Vector3(0.06f, 0.15f, 0.012f), new Vector3(0f, 0f, 22f), ScarTissue);
+            CreateTornStrip(torso, "ShirtHem", new Vector3(0f, -0.34f, 0.14f), new Vector3(0.36f, 0.07f, 0.02f), new Vector3(0f, 0f, -3f), TornCloth);
+            if (brute)
+            {
+                CreateOrganic(torso, "ShoulderMass_L", upperArmMeshL, new Vector3(-0.25f, 0.27f, 0f), new Vector3(0.13f, 0.11f, 0.13f), skinMat, false);
+                CreateOrganic(torso, "ShoulderMass_R", upperArmMeshR, new Vector3(0.25f, 0.27f, 0f), new Vector3(0.13f, 0.11f, 0.13f), skinMat, false);
+            }
+
+            GameObject head = CreateOrganic(torso, "Head", headMesh,
+                new Vector3(0f, 0.75f, 0.035f),
+                female ? new Vector3(0.15f, 0.19f, 0.15f) : new Vector3(0.165f, 0.205f, 0.16f),
+                skinMat, true);
+
+            CreatePrimitive(head.transform, "EyeSocket_L", PrimitiveType.Sphere, new Vector3(-0.065f, 0.035f, 0.132f), new Vector3(0.052f, 0.033f, 0.016f), EyeSocket, false);
+            CreatePrimitive(head.transform, "EyeSocket_R", PrimitiveType.Sphere, new Vector3(0.065f, 0.035f, 0.132f), new Vector3(0.052f, 0.033f, 0.016f), EyeSocket, false);
+            CreatePrimitive(head.transform, "CloudedEye_L", PrimitiveType.Sphere, new Vector3(-0.065f, 0.032f, 0.145f), new Vector3(0.024f, 0.024f, 0.01f), EyeCloud, false);
+            CreatePrimitive(head.transform, "CloudedEye_R", PrimitiveType.Sphere, new Vector3(0.065f, 0.032f, 0.145f), new Vector3(0.024f, 0.024f, 0.01f), EyeCloud, false);
+            CreateTornStrip(head.transform, "Brow_L", new Vector3(-0.065f, 0.072f, 0.138f), new Vector3(0.07f, 0.012f, 0.012f), new Vector3(0f, 0f, -8f), SkinBruised);
+            CreateTornStrip(head.transform, "Brow_R", new Vector3(0.065f, 0.07f, 0.138f), new Vector3(0.07f, 0.012f, 0.012f), new Vector3(0f, 0f, 7f), SkinBruised);
+            CreateOrganic(head.transform, "Nose", headMesh, new Vector3(0f, -0.012f, 0.15f), new Vector3(0.032f, 0.055f, 0.042f), skinMat, false);
+            CreateTornStrip(head.transform, "Mouth", new Vector3(0f, -0.105f, 0.142f), new Vector3(0.085f, 0.012f, 0.01f), Vector3.zero, EyeSocket);
+            CreateOrganic(head.transform, "CheekWound", headMesh, new Vector3(0.095f, -0.04f, 0.128f), new Vector3(0.042f, 0.028f, 0.012f), ScarTissue, false);
+            CreateTornStrip(head.transform, "Scar", new Vector3(-0.01f, -0.055f, 0.151f), new Vector3(0.012f, 0.11f, 0.008f), new Vector3(0f, 0f, 24f), ScarTissue);
+            CreateTornStrip(head.transform, "Vein", new Vector3(-0.115f, -0.015f, 0.112f), new Vector3(0.008f, 0.1f, 0.008f), new Vector3(0f, 0f, -18f), ScarTissue);
+            if (brute)
+                CreateTornStrip(head.transform, "ScalpScar", new Vector3(0.02f, 0.13f, 0.11f), new Vector3(0.012f, 0.12f, 0.008f), new Vector3(0f, 0f, 38f), ScarTissue);
+
+            if (female)
+            {
+                GameObject hairCap = CreateOrganic(head.transform, "HairCap", headMesh, new Vector3(0f, 0.08f, -0.02f), new Vector3(0.16f, 0.14f, 0.16f), Hair, false);
+                hairCap.transform.localRotation = Quaternion.Euler(0f, 0f, 4f);
+                GameObject strandL = CreateOrganic(head.transform, "HairStrand_L", headMesh, new Vector3(-0.14f, -0.1f, -0.045f), new Vector3(0.04f, 0.19f, 0.045f), Hair, false);
+                strandL.transform.localRotation = Quaternion.Euler(0f, 0f, -9f);
+                GameObject strandR = CreateOrganic(head.transform, "HairStrand_R", headMesh, new Vector3(0.14f, -0.1f, -0.045f), new Vector3(0.04f, 0.21f, 0.045f), Hair, false);
+                strandR.transform.localRotation = Quaternion.Euler(0f, 0f, 11f);
+                CreateOrganic(head.transform, "HairBack", headMesh, new Vector3(0f, -0.09f, -0.12f), new Vector3(0.12f, 0.2f, 0.05f), Hair, false);
+            }
+            else if (!brute)
+            {
+                GameObject hairCap = CreateOrganic(head.transform, "MattedHair", headMesh, new Vector3(0f, 0.1f, -0.025f), new Vector3(runner ? 0.155f : 0.17f, 0.11f, 0.16f), Hair, false);
+                hairCap.transform.localRotation = Quaternion.Euler(0f, 0f, female ? -4f : 3f);
+                CreateOrganic(head.transform, "HairTuft", headMesh, new Vector3(-0.1f, 0.09f, 0.08f), new Vector3(0.045f, 0.05f, 0.045f), Hair, false);
+                if (runner)
+                    CreateOrganic(head.transform, "HairTuft_R", headMesh, new Vector3(0.11f, 0.07f, 0.06f), new Vector3(0.04f, 0.06f, 0.04f), Hair, false);
+            }
+
+            float armRadius = brute ? 0.085f : (runner ? 0.055f : 0.068f);
+            float forearmRadius = brute ? 0.072f : (runner ? 0.045f : 0.055f);
+            Transform upperArmL = CreateLimb(torso, "UpperArm_L", upperArmMeshL, new Vector3(-0.25f, 0.28f, 0f), 0.44f, armRadius, clothMat);
+            Transform upperArmR = CreateLimb(torso, "UpperArm_R", upperArmMeshR, new Vector3(0.25f, 0.28f, 0f), 0.44f, armRadius, clothMat);
+            Transform forearmL = CreateLimb(upperArmL, "Forearm_L", forearmMeshL, new Vector3(0f, -0.44f, 0f), 0.4f, forearmRadius, skinMat);
+            Transform forearmR = CreateLimb(upperArmR, "Forearm_R", forearmMeshR, new Vector3(0f, -0.44f, 0f), 0.4f, forearmRadius, skinMat);
+
+            GameObject handLeft = CreateOrganic(forearmL, "DamagedHand_L", handMeshL, new Vector3(0f, -0.4f, 0.015f), new Vector3(0.065f, 0.085f, 0.045f), skinMat, false);
+            GameObject handRight = CreateOrganic(forearmR, "DamagedHand_R", handMeshR, new Vector3(0f, -0.4f, 0.015f), new Vector3(0.065f, 0.085f, 0.045f), skinMat, false);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = (i - 1.5f) * 0.027f;
+                CreateFinger(handLeft.transform, "Finger_L_" + i, new Vector3(x, -0.09f, 0.012f), new Vector3(8f, 0f, 0f), 0.075f, 0.011f, skinMat);
+                CreateFinger(handRight.transform, "Finger_R_" + i, new Vector3(x, -0.09f, 0.012f), new Vector3(8f, 0f, 0f), 0.075f, 0.011f, skinMat);
+            }
+            CreateFinger(handLeft.transform, "Thumb_L", new Vector3(-0.06f, -0.02f, 0.025f), new Vector3(16f, 0f, 54f), 0.06f, 0.014f, skinMat);
+            CreateFinger(handRight.transform, "Thumb_R", new Vector3(0.06f, -0.02f, 0.025f), new Vector3(16f, 0f, -54f), 0.06f, 0.014f, skinMat);
+            CreateOrganic(handLeft.transform, "FingertipGore_L", handMeshL, new Vector3(0f, -0.105f, 0.02f), new Vector3(0.045f, 0.018f, 0.02f), Blood, false);
+            CreateOrganic(handRight.transform, "FingertipGore_R", handMeshR, new Vector3(0f, -0.105f, 0.02f), new Vector3(0.045f, 0.018f, 0.02f), Blood, false);
+
+            float legRadius = brute ? 0.105f : (runner ? 0.075f : 0.088f);
+            Transform thighL = CreateLimb(visualRoot.transform, "Thigh_L", thighMeshL, new Vector3(-0.115f, 0.82f, 0f), 0.46f, legRadius, clothMat);
+            Transform thighR = CreateLimb(visualRoot.transform, "Thigh_R", thighMeshR, new Vector3(0.115f, 0.82f, 0f), 0.46f, legRadius, clothMat);
+            Transform shinL = CreateLimb(thighL, "Shin_L", shinMeshL, new Vector3(0f, -0.46f, 0f), 0.42f, legRadius * 0.78f, clothMat);
+            Transform shinR = CreateLimb(thighR, "Shin_R", shinMeshR, new Vector3(0f, -0.46f, 0f), 0.42f, legRadius * 0.78f, clothMat);
+
+            GameObject shoeL = CreatePrimitive(shinL, "Shoe_L", PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.035f), new Vector3(0.13f, 0.065f, 0.2f), Glove, false);
+            shoeL.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            GameObject shoeR = CreatePrimitive(shinR, "Shoe_R", PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.035f), new Vector3(0.13f, 0.065f, 0.2f), Glove, false);
+            shoeR.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            CreateTornStrip(visualRoot.transform, "TornTrouser_L", new Vector3(-0.115f, 0.46f, 0.115f), new Vector3(0.13f, 0.1f, 0.015f), new Vector3(0f, 0f, 8f), TornCloth);
+            CreateTornStrip(visualRoot.transform, "TornTrouser_R", new Vector3(0.115f, 0.5f, 0.115f), new Vector3(0.12f, 0.08f, 0.015f), new Vector3(0f, 0f, -11f), TornCloth);
+
+            Zombie zombie = root.AddComponent<Zombie>();
+            zombie.kind = kind;
+            zombie.visualRoot = visualRoot.transform;
+            zombie.torso = torso;
+            zombie.head = head.transform;
+            zombie.upperArmL = upperArmL;
+            zombie.upperArmR = upperArmR;
+            zombie.forearmL = forearmL;
+            zombie.forearmR = forearmR;
+            zombie.thighL = thighL;
+            zombie.thighR = thighR;
+            zombie.proceduralMotion = true;
+
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        static Transform CreateLimb(Transform parent, string name, Mesh organicMesh, Vector3 localPosition, float length, float radius, Material material)
+        {
+            GameObject pivot = new GameObject(name);
+            pivot.transform.SetParent(parent, false);
+            pivot.transform.localPosition = localPosition;
+            CreateOrganic(pivot.transform, name + "_Mesh", organicMesh, new Vector3(0f, -length * 0.5f, 0f), new Vector3(radius, length * 0.5f, radius), material, false);
+            return pivot.transform;
+        }
+
+        static GameObject CreatePrimitive(Transform parent, string name, PrimitiveType type, Vector3 localPosition, Vector3 localScale, Material material, bool keepCollider)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = localScale;
+            Renderer renderer = go.GetComponent<Renderer>();
+            if (renderer != null) renderer.sharedMaterial = material;
+            Collider collider = go.GetComponent<Collider>();
+            if (!keepCollider && collider != null)
+                UnityEngine.Object.DestroyImmediate(collider);
+            return go;
+        }
+
+        static GameObject CreateRiflePrefab()
+        {
+            string path = Prefabs + "/Rifle_Viewmodel.prefab";
+            Delete(path);
+
+            GameObject root = new GameObject("Rifle_Viewmodel");
+            CreatePrimitive(root.transform, "Receiver", PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(0.11f, 0.13f, 0.42f), Weapon, false);
+            CreatePrimitive(root.transform, "Barrel", PrimitiveType.Cylinder, new Vector3(0f, 0.018f, 0.38f), new Vector3(0.032f, 0.32f, 0.032f), Weapon, false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreatePrimitive(root.transform, "Handguard", PrimitiveType.Cube, new Vector3(0f, 0.01f, 0.22f), new Vector3(0.1f, 0.085f, 0.32f), Stock, false);
+            CreatePrimitive(root.transform, "Magazine", PrimitiveType.Cube, new Vector3(0f, -0.16f, -0.02f), new Vector3(0.085f, 0.23f, 0.12f), Weapon, false).transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
+            CreatePrimitive(root.transform, "Stock", PrimitiveType.Cube, new Vector3(0f, -0.055f, -0.32f), new Vector3(0.1f, 0.1f, 0.26f), Stock, false);
+            CreatePrimitive(root.transform, "Grip", PrimitiveType.Cube, new Vector3(0f, -0.15f, -0.19f), new Vector3(0.075f, 0.18f, 0.08f), Weapon, false).transform.localRotation = Quaternion.Euler(-16f, 0f, 0f);
+            CreatePrimitive(root.transform, "Optic", PrimitiveType.Cylinder, new Vector3(0f, 0.115f, 0.02f), new Vector3(0.045f, 0.13f, 0.045f), Weapon, false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreatePrimitive(root.transform, "TriggerHand", PrimitiveType.Capsule, new Vector3(0.055f, -0.19f, -0.11f), new Vector3(0.11f, 0.17f, 0.1f), Glove, false).transform.localRotation = Quaternion.Euler(40f, 0f, -20f);
+            CreatePrimitive(root.transform, "SupportHand", PrimitiveType.Capsule, new Vector3(-0.08f, -0.09f, 0.29f), new Vector3(0.11f, 0.16f, 0.1f), Glove, false).transform.localRotation = Quaternion.Euler(70f, 0f, 18f);
+            CreatePrimitive(root.transform, "SupportSleeve", PrimitiveType.Capsule, new Vector3(-0.13f, -0.23f, 0.42f), new Vector3(0.12f, 0.24f, 0.12f), Cloth, false).transform.localRotation = Quaternion.Euler(52f, 0f, 20f);
+
+            GameObject muzzle = new GameObject("Muzzle");
+            muzzle.transform.SetParent(root.transform, false);
+            muzzle.transform.localPosition = new Vector3(0f, 0.018f, 0.72f);
+
+            GameObject lightGo = new GameObject("MuzzleLight");
+            lightGo.transform.SetParent(muzzle.transform, false);
+            Light light = lightGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.58f, 0.24f);
+            light.intensity = 0f;
+            light.range = 6f;
+            light.enabled = false;
+
+            GameObject flashGo = new GameObject("MuzzleFlash");
+            flashGo.transform.SetParent(muzzle.transform, false);
+            ParticleSystem flash = flashGo.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = flash.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.14f);
+            main.startColor = new Color(1f, 0.62f, 0.2f, 0.95f);
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            ParticleSystem.EmissionModule emission = flash.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 12) });
+            ParticleSystem.ShapeModule shape = flash.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 22f;
+            shape.radius = 0.02f;
+            ParticleSystemRenderer flashRenderer = flash.GetComponent<ParticleSystemRenderer>();
+            flashRenderer.material = Muzzle;
+            flashRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        static GameObject CreatePickupPrefab(PickupKind kind)
+        {
+            string name = kind == PickupKind.Health ? "Pickup_Medkit" : "Pickup_Ammo";
+            string path = Prefabs + "/" + name + ".prefab";
+            Delete(path);
+
+            GameObject root = new GameObject(name);
+            BoxCollider trigger = root.AddComponent<BoxCollider>();
+            trigger.isTrigger = true;
+            trigger.size = new Vector3(0.7f, 0.7f, 0.7f);
+
+            Material accent = kind == PickupKind.Health ? Blood : LampGlow;
+            CreatePrimitive(root.transform, "Case", PrimitiveType.Cube, Vector3.zero, new Vector3(0.36f, 0.22f, 0.26f), Metal, false);
+            if (kind == PickupKind.Health)
+            {
+                CreatePrimitive(root.transform, "Cross_H", PrimitiveType.Cube, new Vector3(0f, 0.12f, 0f), new Vector3(0.2f, 0.045f, 0.04f), accent, false);
+                CreatePrimitive(root.transform, "Cross_V", PrimitiveType.Cube, new Vector3(0f, 0.12f, 0f), new Vector3(0.045f, 0.2f, 0.04f), accent, false);
+            }
+            else
+            {
+                for (int i = -1; i <= 1; i++)
+                    CreatePrimitive(root.transform, "Round_" + i, PrimitiveType.Cylinder, new Vector3(i * 0.09f, 0.13f, 0f), new Vector3(0.03f, 0.08f, 0.03f), accent, false);
+            }
+
+            GameObject glowGo = new GameObject("Glow");
+            glowGo.transform.SetParent(root.transform, false);
+            glowGo.transform.localPosition = new Vector3(0f, 0.2f, 0f);
+            Light glow = glowGo.AddComponent<Light>();
+            glow.type = LightType.Point;
+            glow.color = kind == PickupKind.Health ? new Color(0.8f, 0.12f, 0.08f) : new Color(0.8f, 0.62f, 0.25f);
+            glow.intensity = 1.1f;
+            glow.range = 2.2f;
+            glow.shadows = LightShadows.None;
+
+            Pickup pickup = root.AddComponent<Pickup>();
+            pickup.kind = kind;
+            pickup.amount = kind == PickupKind.Health ? 35 : 60;
+            pickup.respawnDelay = kind == PickupKind.Health ? 28f : 22f;
+
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        static GameObject CreateBloodDecalPrefab()
+        {
+            string path = Prefabs + "/BloodDecal.prefab";
+            Delete(path);
+            GameObject root = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            root.name = "BloodDecal";
+            root.GetComponent<Renderer>().sharedMaterial = Blood;
+            Collider collider = root.GetComponent<Collider>();
+            if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        static GameObject CreateImpactPrefab()
+        {
+            string path = Prefabs + "/Impact.prefab";
+            Delete(path);
+            GameObject root = new GameObject("Impact");
+            ParticleSystem particles = root.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = particles.main;
+            main.loop = false;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 2.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.015f, 0.05f);
+            main.startColor = new Color(0.42f, 0.41f, 0.36f, 0.7f);
+            main.gravityModifier = 0.4f;
+            ParticleSystem.EmissionModule emission = particles.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 9) });
+            ParticleSystem.ShapeModule shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.05f;
+            particles.GetComponent<ParticleSystemRenderer>().material = Dust;
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+    }
+}

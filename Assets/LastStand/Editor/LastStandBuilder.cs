@@ -1,0 +1,916 @@
+using System;
+using System.IO;
+using TMPro;
+using Unity.AI.Navigation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace LastStand.Editor
+{
+    /// <summary>
+    /// Builds the complete playable LAST STAND scene from code. Re-running this command
+    /// regenerates the scene and all generated assets; user assets in AssetSlots survive.
+    /// </summary>
+    public static class LastStandBuilder
+    {
+        public const string ScenePath = LastStandAssetFactory.Scenes + "/LastStand.unity";
+
+        [MenuItem("Last Stand/Build Playable Scene")]
+        public static void Build()
+        {
+            LastStandAssetFactory.CreateAll();
+
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            ConfigureWorld();
+
+            GameObject environment = CreateEnvironment();
+            GameObject systems = new GameObject("SYSTEMS");
+            GameObject homeSilhouette = CreateHomeSilhouette(environment.transform);
+
+            Transform[] spawnPoints = CreateSpawnPoints(environment.transform);
+
+            Camera homeCamera = CreateHomeCamera(systems.transform, homeSilhouette.transform);
+            Transform audioListenerAnchor = new GameObject("PersistentAudioListener").transform;
+            audioListenerAnchor.SetParent(systems.transform, false);
+            audioListenerAnchor.gameObject.AddComponent<AudioListener>();
+
+            AudioManager audioManager = CreateAudioManager(systems.transform);
+            AssetSlots slots = CreateAssetSlots(systems.transform);
+
+            GameObject player;
+            Camera playerCamera;
+            PlayerController playerController;
+            WeaponController weaponController;
+            CreatePlayer(systems.transform, out player, out playerCamera, out playerController, out weaponController);
+
+            Pickup[] pickups = CreatePickups(systems.transform);
+
+            GameManager gameManager = new GameObject("GameManager").AddComponent<GameManager>();
+            gameManager.transform.SetParent(systems.transform, false);
+            gameManager.homeCamera = homeCamera;
+            gameManager.playerCamera = playerCamera;
+            gameManager.Player = playerController;
+            gameManager.Weapon = weaponController;
+            gameManager.Audio = audioManager;
+            gameManager.Slots = slots;
+            gameManager.spawnPoints = spawnPoints;
+            gameManager.pickups = pickups;
+            gameManager.bloodDecalPrefab = LastStandAssetFactory.BloodDecal;
+            gameManager.waves = CreateWaves();
+
+            playerController.gameManager = gameManager;
+            playerController.audioManager = audioManager;
+            weaponController.gameManager = gameManager;
+            weaponController.audioManager = audioManager;
+            weaponController.player = playerController;
+
+            UIManager uiManager;
+            HUD hud;
+            CreateUI(gameManager, playerController, weaponController, audioManager, out uiManager, out hud);
+
+            gameManager.UI = uiManager;
+            gameManager.Hud = hud;
+            playerController.hud = hud;
+            playerController.weapon = weaponController;
+            weaponController.hud = hud;
+
+            BakeNavigation(environment);
+            WriteReadme();
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            Selection.activeObject = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
+            Debug.Log("LAST STAND scene built at " + ScenePath);
+        }
+
+        static void ConfigureWorld()
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.075f, 0.085f, 0.085f);
+            RenderSettings.fogDensity = 0.038f;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.075f, 0.082f, 0.08f);
+            RenderSettings.skybox = null;
+            RenderSettings.reflectionIntensity = 0.2f;
+
+            GameObject volumeGo = new GameObject("GlobalVolume");
+            Volume volume = volumeGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 10f;
+            volume.sharedProfile = LastStandAssetFactory.VolumeProfile;
+        }
+
+        static GameObject CreateEnvironment()
+        {
+            GameObject root = new GameObject("WAREHOUSE");
+
+            CreateBox(root.transform, "Floor", new Vector3(0f, -0.25f, 0f), new Vector3(34f, 0.5f, 34f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "Ceiling", new Vector3(0f, 6.35f, 0f), new Vector3(34f, 0.3f, 34f), LastStandAssetFactory.ConcreteDark, true);
+
+            // Perimeter walls, with a broken loading-bay opening at the far end.
+            CreateBox(root.transform, "Wall_North_L", new Vector3(-10.5f, 3f, 16.75f), new Vector3(13f, 6f, 0.5f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "Wall_North_R", new Vector3(10.5f, 3f, 16.75f), new Vector3(13f, 6f, 0.5f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "Wall_North_Top", new Vector3(0f, 5.4f, 16.75f), new Vector3(8f, 1.2f, 0.5f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "Wall_South", new Vector3(0f, 3f, -16.75f), new Vector3(34f, 6f, 0.5f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "Wall_West", new Vector3(-16.75f, 3f, 0f), new Vector3(0.5f, 6f, 34f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "Wall_East", new Vector3(16.75f, 3f, 0f), new Vector3(0.5f, 6f, 34f), LastStandAssetFactory.Concrete, true);
+
+            for (int i = -2; i <= 2; i++)
+            {
+                CreateBox(root.transform, "Pillar_" + i, new Vector3(i * 6.2f, 3f, 5.5f), new Vector3(0.65f, 6f, 0.65f), LastStandAssetFactory.ConcreteDark, true);
+                CreateBox(root.transform, "WindowPane_" + i, new Vector3(i * 6.2f, 3.5f, 16.45f), new Vector3(1.6f, 2.3f, 0.06f), LastStandAssetFactory.Glass, false);
+            }
+
+            CreateRack(root.transform, new Vector3(-10f, 0f, 4f), 0f);
+            CreateRack(root.transform, new Vector3(-10f, 0f, -5f), 0f);
+            CreateRack(root.transform, new Vector3(10f, 0f, 4f), 90f);
+            CreateRack(root.transform, new Vector3(10f, 0f, -6f), 90f);
+
+            CreateWreck(root.transform, new Vector3(-7.5f, 0f, 11f), 18f, false);
+            CreateWreck(root.transform, new Vector3(8f, 0f, -10f), -34f, true);
+
+            CreateDamagedFurniture(root.transform, new Vector3(-3f, 0f, 2f));
+            CreateDamagedFurniture(root.transform, new Vector3(4.5f, 0f, 8f));
+
+            ScatterRubbish(root.transform);
+            AddBloodStains(root.transform);
+            AddCeilingPipes(root.transform);
+            AddLighting(root.transform);
+            AddDust(root.transform);
+            AddMoonlight(root.transform);
+
+            return root;
+        }
+
+        static void CreateRack(Transform parent, Vector3 position, float yaw)
+        {
+            GameObject rack = new GameObject("StorageRack");
+            rack.transform.SetParent(parent, false);
+            rack.transform.position = position;
+            rack.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            for (int x = -1; x <= 1; x += 2)
+            {
+                for (int z = -1; z <= 1; z += 2)
+                    CreateBox(rack.transform, "Post", new Vector3(x * 1.4f, 1.7f, z * 0.45f), new Vector3(0.11f, 3.4f, 0.11f), LastStandAssetFactory.Rust, true);
+            }
+            for (int y = 0; y < 4; y++)
+            {
+                CreateBox(rack.transform, "Shelf", new Vector3(0f, 0.45f + y * 0.9f, 0f), new Vector3(2.9f, 0.08f, 1f), LastStandAssetFactory.Metal, true);
+            }
+
+            for (int y = 0; y < 3; y++)
+            {
+                Material mat = y % 2 == 0 ? LastStandAssetFactory.Wood : LastStandAssetFactory.Rust;
+                CreateBox(rack.transform, "Crate", new Vector3(-0.75f, 0.85f + y * 0.9f, 0f), new Vector3(0.85f, 0.62f, 0.72f), mat, true);
+                if (y != 1)
+                    CreateBox(rack.transform, "Crate", new Vector3(0.8f, 0.85f + y * 0.9f, 0.05f), new Vector3(0.72f, 0.55f, 0.68f), mat, true);
+            }
+        }
+
+        static void CreateWreck(Transform parent, Vector3 position, float yaw, bool overturned)
+        {
+            GameObject wreck = new GameObject("BrokenVehicle");
+            wreck.transform.SetParent(parent, false);
+            wreck.transform.position = position;
+            wreck.transform.rotation = Quaternion.Euler(overturned ? 12f : 0f, yaw, overturned ? -8f : 0f);
+
+            Material bodyMat = overturned ? LastStandAssetFactory.Rust : LastStandAssetFactory.Metal;
+            CreateBox(wreck.transform, "Body", new Vector3(0f, 0.72f, 0f), new Vector3(2.1f, 0.75f, 4.5f), bodyMat, true);
+            CreateBox(wreck.transform, "Cabin", new Vector3(0f, 1.35f, -0.35f), new Vector3(1.85f, 0.72f, 2.1f), LastStandAssetFactory.Glass, true);
+            CreateBox(wreck.transform, "BrokenBumper", new Vector3(0f, 0.52f, 2.45f), new Vector3(2.2f, 0.18f, 0.22f), LastStandAssetFactory.Rust, true);
+
+            for (int x = -1; x <= 1; x += 2)
+            {
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    GameObject wheel = CreateCylinder(wreck.transform, "Wheel", new Vector3(x * 1.05f, 0.42f, z * 1.45f), new Vector3(0.42f, 0.16f, 0.42f), LastStandAssetFactory.Silhouette, true);
+                    wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    if (overturned && x == 1 && z == 1)
+                        wheel.SetActive(false);
+                }
+            }
+        }
+
+        static void CreateDamagedFurniture(Transform parent, Vector3 position)
+        {
+            GameObject furniture = new GameObject("DamagedFurniture");
+            furniture.transform.SetParent(parent, false);
+            furniture.transform.position = position;
+            furniture.transform.rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 180f), 0f);
+
+            CreateBox(furniture.transform, "TableTop", new Vector3(0f, 0.82f, 0f), new Vector3(1.8f, 0.12f, 1.1f), LastStandAssetFactory.Wood, true);
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    CreateBox(furniture.transform, "TableLeg", new Vector3(x * 0.72f, 0.4f, z * 0.42f), new Vector3(0.09f, 0.8f, 0.09f), LastStandAssetFactory.Metal, true);
+
+            GameObject chair = new GameObject("OverturnedChair");
+            chair.transform.SetParent(furniture.transform, false);
+            chair.transform.localPosition = new Vector3(1.3f, 0.28f, 0.5f);
+            chair.transform.localRotation = Quaternion.Euler(72f, 22f, 0f);
+            CreateBox(chair.transform, "Seat", Vector3.zero, new Vector3(0.6f, 0.08f, 0.6f), LastStandAssetFactory.Wood, true);
+            CreateBox(chair.transform, "Back", new Vector3(0f, 0.42f, -0.28f), new Vector3(0.6f, 0.8f, 0.08f), LastStandAssetFactory.Wood, true);
+        }
+
+        static void ScatterRubbish(Transform parent)
+        {
+            System.Random random = new System.Random(144);
+            for (int i = 0; i < 42; i++)
+            {
+                float x = (float)(random.NextDouble() * 28.0 - 14.0);
+                float z = (float)(random.NextDouble() * 28.0 - 14.0);
+                if (Mathf.Abs(x) < 3f && z < -6f) continue;
+                GameObject trash = CreateBox(parent, "Rubbish", new Vector3(x, 0.025f, z),
+                    new Vector3(0.12f + (float)random.NextDouble() * 0.35f, 0.04f, 0.12f + (float)random.NextDouble() * 0.3f),
+                    i % 3 == 0 ? LastStandAssetFactory.Rust : LastStandAssetFactory.ConcreteDark, false);
+                trash.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
+            }
+        }
+
+        static void AddBloodStains(Transform parent)
+        {
+            Vector3[] positions =
+            {
+                new Vector3(-5.5f, 0.015f, 1.5f),
+                new Vector3(6.7f, 0.015f, -3.2f),
+                new Vector3(-8.5f, 0.015f, 9f),
+                new Vector3(2.4f, 0.015f, 12f),
+                new Vector3(11.5f, 0.015f, 6f)
+            };
+            foreach (Vector3 position in positions)
+            {
+                GameObject stain = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                stain.name = "BloodStain";
+                stain.transform.SetParent(parent, false);
+                stain.transform.position = position;
+                stain.transform.rotation = Quaternion.Euler(90f, 0f, UnityEngine.Random.Range(0f, 360f));
+                stain.transform.localScale = new Vector3(UnityEngine.Random.Range(1.1f, 2.4f), UnityEngine.Random.Range(0.8f, 1.8f), 1f);
+                stain.GetComponent<Renderer>().sharedMaterial = LastStandAssetFactory.Blood;
+                Collider collider = stain.GetComponent<Collider>();
+                if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
+            }
+        }
+
+        static void AddCeilingPipes(Transform parent)
+        {
+            for (int i = -1; i <= 1; i++)
+            {
+                GameObject pipe = CreateCylinder(parent, "CeilingPipe", new Vector3(i * 4.5f, 5.85f, 0f), new Vector3(0.11f, 16f, 0.11f), LastStandAssetFactory.Rust, false);
+                pipe.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            }
+        }
+
+        static void AddLighting(Transform parent)
+        {
+            Vector3[] lampPositions =
+            {
+                new Vector3(-9f, 5.2f, -8f),
+                new Vector3(8f, 5.2f, -6f),
+                new Vector3(-7f, 5.2f, 8f),
+                new Vector3(8f, 5.2f, 9f),
+                new Vector3(0f, 5.2f, 0f)
+            };
+
+            for (int i = 0; i < lampPositions.Length; i++)
+            {
+                GameObject lamp = new GameObject("FlickeringLamp_" + i);
+                lamp.transform.SetParent(parent, false);
+                lamp.transform.position = lampPositions[i];
+
+                CreateCylinder(lamp.transform, "Housing", Vector3.zero, new Vector3(0.24f, 0.12f, 0.24f), LastStandAssetFactory.Metal, false);
+                CreatePrimitive(lamp.transform, "Glow", PrimitiveType.Sphere, new Vector3(0f, -0.14f, 0f), new Vector3(0.22f, 0.12f, 0.22f), LastStandAssetFactory.LampGlow, PrimitiveType.Sphere, false);
+
+                Light light = lamp.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.color = i % 2 == 0 ? new Color(1f, 0.78f, 0.48f) : new Color(0.68f, 0.83f, 0.9f);
+                light.intensity = 3.4f;
+                light.range = 11f;
+                light.shadows = LightShadows.Soft;
+                light.shadowStrength = 0.82f;
+                light.shadowBias = 0.045f;
+
+                FlickerLight flicker = lamp.AddComponent<FlickerLight>();
+                flicker.target = light;
+                flicker.baseIntensity = 3.4f;
+                flicker.noiseAmount = 0.5f;
+                flicker.blackoutChance = i == 4 ? 0.035f : 0.012f;
+            }
+        }
+
+        static void AddMoonlight(Transform parent)
+        {
+            GameObject moon = new GameObject("Moonlight");
+            moon.transform.SetParent(parent, false);
+            moon.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
+            Light light = moon.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = new Color(0.47f, 0.6f, 0.72f);
+            light.intensity = 0.35f;
+            light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.65f;
+        }
+
+        static void AddDust(Transform parent)
+        {
+            GameObject dustGo = new GameObject("DustMotes");
+            dustGo.transform.SetParent(parent, false);
+            dustGo.transform.position = new Vector3(0f, 2.6f, 0f);
+            ParticleSystem particles = dustGo.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = particles.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(8f, 16f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.12f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.045f);
+            main.startColor = new Color(0.6f, 0.61f, 0.56f, 0.18f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 700;
+            ParticleSystem.EmissionModule emission = particles.emission;
+            emission.rateOverTime = new ParticleSystem.MinMaxCurve(42f);
+            ParticleSystem.ShapeModule shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(31f, 5.5f, 31f);
+            ParticleSystem.VelocityOverLifetimeModule velocity = particles.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.x = new ParticleSystem.MinMaxCurve(-0.015f, 0.015f);
+            velocity.y = new ParticleSystem.MinMaxCurve(0.03f, 0.14f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-0.015f, 0.015f);
+            particles.GetComponent<ParticleSystemRenderer>().material = LastStandAssetFactory.Dust;
+        }
+
+        static GameObject CreateHomeSilhouette(Transform parent)
+        {
+            GameObject prefab = LastStandAssetFactory.ZombieRegular;
+            GameObject silhouette = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
+            silhouette.name = "HOME_SILHOUETTE";
+            silhouette.transform.SetParent(parent, false);
+            silhouette.transform.position = new Vector3(-2.6f, 0f, 8.5f);
+            silhouette.transform.rotation = Quaternion.Euler(0f, 168f, 0f);
+            silhouette.transform.localScale = Vector3.one * 1.08f;
+
+            foreach (Zombie zombie in silhouette.GetComponents<Zombie>())
+                UnityEngine.Object.DestroyImmediate(zombie);
+            foreach (NavMeshAgent agent in silhouette.GetComponents<NavMeshAgent>())
+                UnityEngine.Object.DestroyImmediate(agent);
+            foreach (Collider collider in silhouette.GetComponents<Collider>())
+                UnityEngine.Object.DestroyImmediate(collider);
+            foreach (Renderer renderer in silhouette.GetComponentsInChildren<Renderer>())
+                renderer.sharedMaterial = LastStandAssetFactory.Silhouette;
+
+            return silhouette;
+        }
+
+        static Transform[] CreateSpawnPoints(Transform parent)
+        {
+            GameObject root = new GameObject("SpawnPoints");
+            root.transform.SetParent(parent, false);
+            Vector3[] positions =
+            {
+                new Vector3(-13f, 0.15f, -12f),
+                new Vector3(13f, 0.15f, -12f),
+                new Vector3(-13f, 0.15f, 12f),
+                new Vector3(13f, 0.15f, 12f),
+                new Vector3(0f, 0.15f, 14f),
+                new Vector3(-14f, 0.15f, 0f),
+                new Vector3(14f, 0.15f, 0f),
+                new Vector3(0f, 0.15f, -14f)
+            };
+            Transform[] points = new Transform[positions.Length];
+            for (int i = 0; i < positions.Length; i++)
+            {
+                GameObject point = new GameObject("Spawn_" + (i + 1).ToString("00"));
+                point.transform.SetParent(root.transform, false);
+                point.transform.position = positions[i];
+                points[i] = point.transform;
+            }
+            return points;
+        }
+
+        static Camera CreateHomeCamera(Transform parent, Transform lookTarget)
+        {
+            GameObject go = new GameObject("HomeCamera");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(0f, 1.65f, -12.5f);
+            go.transform.rotation = Quaternion.Euler(2f, 0f, 0f);
+
+            Camera camera = go.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.045f, 0.05f, 0.05f);
+            camera.fieldOfView = 58f;
+            camera.nearClipPlane = 0.08f;
+            camera.farClipPlane = 120f;
+            camera.depth = -10f;
+
+            UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = true;
+            data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+
+            HomeCamera home = go.AddComponent<HomeCamera>();
+            home.lookTarget = lookTarget;
+            home.startPosition = new Vector3(-1.2f, 1.62f, -12.5f);
+            home.endPosition = new Vector3(0.4f, 1.88f, -10.4f);
+            return camera;
+        }
+
+        static void CreatePlayer(Transform parent, out GameObject player, out Camera camera, out PlayerController controller, out WeaponController weapon)
+        {
+            player = new GameObject("Player");
+            player.transform.SetParent(parent, false);
+            player.transform.position = new Vector3(0f, 0.12f, -11f);
+            player.transform.rotation = Quaternion.identity;
+            player.layer = 2;
+
+            CharacterController character = player.AddComponent<CharacterController>();
+            character.height = 1.75f;
+            character.radius = 0.32f;
+            character.center = new Vector3(0f, 0.875f, 0f);
+            character.stepOffset = 0.32f;
+            character.slopeLimit = 48f;
+
+            GameObject cameraGo = new GameObject("FPSCamera");
+            cameraGo.transform.SetParent(player.transform, false);
+            cameraGo.transform.localPosition = new Vector3(0f, 1.62f, 0f);
+            cameraGo.tag = "MainCamera";
+            camera = cameraGo.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.045f, 0.05f, 0.05f);
+            camera.fieldOfView = 74f;
+            camera.nearClipPlane = 0.045f;
+            camera.farClipPlane = 140f;
+            UniversalAdditionalCameraData cameraData = camera.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = true;
+            cameraData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+
+            controller = player.AddComponent<PlayerController>();
+            controller.fpsCamera = camera;
+            controller.maxHealth = 100;
+            controller.health = 100;
+
+            GameObject rifle = PrefabUtility.InstantiatePrefab(LastStandAssetFactory.Rifle) as GameObject;
+            rifle.name = "RifleViewmodel";
+            rifle.transform.SetParent(cameraGo.transform, false);
+            rifle.transform.localPosition = new Vector3(0.25f, -0.23f, 0.48f);
+            rifle.transform.localRotation = Quaternion.Euler(0f, -3f, 0f);
+
+            weapon = player.AddComponent<WeaponController>();
+            weapon.fpsCamera = camera;
+            weapon.player = controller;
+            weapon.weaponRoot = rifle.transform;
+            weapon.muzzle = rifle.transform.Find("Muzzle");
+            weapon.muzzleLight = rifle.transform.Find("Muzzle/MuzzleLight")?.GetComponent<Light>();
+            weapon.muzzleFlash = rifle.transform.Find("Muzzle/MuzzleFlash")?.GetComponent<ParticleSystem>();
+            weapon.impactPrefab = LastStandAssetFactory.Impact;
+            weapon.hitMask = ~(1 << 2);
+            controller.weapon = weapon;
+            controller.weaponAnchor = rifle.transform;
+        }
+
+        static AudioManager CreateAudioManager(Transform parent)
+        {
+            GameObject go = new GameObject("AudioDirector");
+            go.transform.SetParent(parent, false);
+
+            AudioSource ambient = go.AddComponent<AudioSource>();
+            AudioSource home = go.AddComponent<AudioSource>();
+            AudioSource sfx = go.AddComponent<AudioSource>();
+            AudioSource ui = go.AddComponent<AudioSource>();
+
+            AudioManager manager = go.AddComponent<AudioManager>();
+            manager.ambientSource = ambient;
+            manager.homeSource = home;
+            manager.sfxSource = sfx;
+            manager.uiSource = ui;
+            manager.heartbeat = LastStandAssetFactory.Heartbeat;
+            manager.growl = LastStandAssetFactory.Growl;
+            manager.stinger = LastStandAssetFactory.Stinger;
+            manager.ambientDrone = LastStandAssetFactory.AmbientDrone;
+            manager.gunshot = LastStandAssetFactory.Gunshot;
+            manager.reload = LastStandAssetFactory.Reload;
+            manager.fleshHit = LastStandAssetFactory.FleshHit;
+            manager.footstep = LastStandAssetFactory.Footstep;
+            manager.zombieAttack = LastStandAssetFactory.ZombieAttack;
+            manager.pickup = LastStandAssetFactory.Pickup;
+            manager.uiClick = LastStandAssetFactory.UiClick;
+            return manager;
+        }
+
+        static AssetSlots CreateAssetSlots(Transform parent)
+        {
+            GameObject go = new GameObject("AssetSwapSlots");
+            go.transform.SetParent(parent, false);
+            AssetSlots slots = go.AddComponent<AssetSlots>();
+            slots.regularZombiePrefab = LastStandAssetFactory.ZombieRegular;
+            slots.runnerZombiePrefab = LastStandAssetFactory.ZombieRunner;
+            slots.bruteZombiePrefab = LastStandAssetFactory.ZombieBrute;
+            slots.femaleZombiePrefab = LastStandAssetFactory.ZombieFemale;
+            slots.rifleViewModelPrefab = LastStandAssetFactory.Rifle;
+            slots.concreteMaterial = LastStandAssetFactory.Concrete;
+            slots.rustMaterial = LastStandAssetFactory.Rust;
+            slots.metalMaterial = LastStandAssetFactory.Metal;
+            slots.woodMaterial = LastStandAssetFactory.Wood;
+            slots.clothMaterial = LastStandAssetFactory.Cloth;
+            slots.skinMaterial = LastStandAssetFactory.Skin;
+            slots.bloodMaterial = LastStandAssetFactory.Blood;
+            slots.heartbeat = LastStandAssetFactory.Heartbeat;
+            slots.growl = LastStandAssetFactory.Growl;
+            slots.stinger = LastStandAssetFactory.Stinger;
+            slots.ambientDrone = LastStandAssetFactory.AmbientDrone;
+            slots.gunshot = LastStandAssetFactory.Gunshot;
+            slots.reload = LastStandAssetFactory.Reload;
+            slots.fleshHit = LastStandAssetFactory.FleshHit;
+            slots.footstep = LastStandAssetFactory.Footstep;
+            slots.zombieAttack = LastStandAssetFactory.ZombieAttack;
+            slots.pickup = LastStandAssetFactory.Pickup;
+            slots.uiClick = LastStandAssetFactory.UiClick;
+            return slots;
+        }
+
+        static Pickup[] CreatePickups(Transform parent)
+        {
+            GameObject root = new GameObject("Pickups");
+            root.transform.SetParent(parent, false);
+
+            Pickup[] pickups = new Pickup[3];
+            Vector3[] positions = { new Vector3(-9.5f, 0.45f, 1f), new Vector3(9.5f, 0.45f, 6f), new Vector3(0f, 0.45f, 12f) };
+            GameObject[] prefabs = { LastStandAssetFactory.HealthPickup, LastStandAssetFactory.AmmoPickup, LastStandAssetFactory.HealthPickup };
+
+            for (int i = 0; i < pickups.Length; i++)
+            {
+                GameObject instance = PrefabUtility.InstantiatePrefab(prefabs[i]) as GameObject;
+                instance.name = (i == 1 ? "AmmoPickup_" : "MedkitPickup_") + (i + 1);
+                instance.transform.SetParent(root.transform, false);
+                instance.transform.position = positions[i];
+                pickups[i] = instance.GetComponent<Pickup>();
+            }
+            return pickups;
+        }
+
+        static WaveDefinition[] CreateWaves()
+        {
+            return new[]
+            {
+                new WaveDefinition
+                {
+                    label = "FIRST CONTACT", shamblers = 3, runners = 0, brutes = 0, females = 0,
+                    spawnInterval = 2.0f, speedMultiplier = 1.0f, healthMultiplier = 1.0f
+                },
+                new WaveDefinition
+                {
+                    label = "THEY HEARD YOU", shamblers = 3, runners = 2, brutes = 0, females = 0,
+                    spawnInterval = 1.35f, speedMultiplier = 1.14f, healthMultiplier = 1.05f
+                },
+                new WaveDefinition
+                {
+                    label = "LAST STAND", shamblers = 4, runners = 2, brutes = 1, females = 1,
+                    spawnInterval = 0.95f, speedMultiplier = 1.28f, healthMultiplier = 1.18f
+                }
+            };
+        }
+
+        static void BakeNavigation(GameObject environment)
+        {
+            NavMeshSurface surface = environment.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.defaultArea = 0;
+            surface.BuildNavMesh();
+        }
+
+        // ------------------------------------------------------------------- UI
+
+        static void CreateUI(GameManager gameManager, PlayerController player, WeaponController weapon, AudioManager audio,
+            out UIManager uiManager, out HUD hud)
+        {
+            GameObject canvasGo = new GameObject("UI_Canvas");
+            Canvas canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasGo.AddComponent<GraphicRaycaster>();
+
+            GameObject eventSystemGo = new GameObject("EventSystem");
+            eventSystemGo.AddComponent<EventSystem>();
+            eventSystemGo.AddComponent<InputSystemUIInputModule>();
+
+            TMP_FontAsset font = LastStandAssetFactory.Font;
+            Color bone = new Color(0.83f, 0.82f, 0.76f);
+            Color dimBone = new Color(0.55f, 0.56f, 0.52f);
+            Color blood = new Color(0.55f, 0.1f, 0.075f);
+
+            // Fade overlay (0.3 s palette transition on every state change).
+            GameObject fadeGo = CreateImage(canvasGo.transform, "FadeOverlay", new Color(0.05f, 0.02f, 0.015f, 1f),
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            CanvasGroup fadeGroup = fadeGo.AddComponent<CanvasGroup>();
+            fadeGroup.alpha = 0f;
+            fadeGroup.blocksRaycasts = false;
+            fadeGo.SetActive(false);
+
+            // HUD.
+            GameObject hudRoot = new GameObject("HUD");
+            hudRoot.transform.SetParent(canvasGo.transform, false);
+            RectTransform hudRect = hudRoot.AddComponent<RectTransform>();
+            Stretch(hudRect);
+            hud = hudRoot.AddComponent<HUD>();
+            hud.root = hudRoot;
+
+            GameObject vignetteGo = CreateImage(hudRoot.transform, "DamageVignette", new Color(0.5f, 0.04f, 0.03f, 0f),
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Image vignette = vignetteGo.GetComponent<Image>();
+            vignette.sprite = LastStandAssetFactory.VignetteSprite;
+            vignette.raycastTarget = false;
+            hud.damageVignette = vignette;
+
+            hud.healthText = CreateText(hudRoot.transform, "Health", "100 <size=55%>/ 100</size>",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(54f, 52f), new Vector2(420f, 72f), 44f, bone, TextAlignmentOptions.Left, font, FontStyles.Bold);
+            hud.ammoText = CreateText(hudRoot.transform, "Ammo", "30 / 180",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-54f, 52f), new Vector2(420f, 72f), 44f, bone, TextAlignmentOptions.Right, font, FontStyles.Bold);
+            hud.waveText = CreateText(hudRoot.transform, "Wave", "WAVE 00 / 03",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(520f, 54f), 30f, dimBone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            hud.timerText = CreateText(hudRoot.transform, "Timer", "00:00",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(260f, 46f), 26f, dimBone, TextAlignmentOptions.Center, font);
+            hud.killsText = CreateText(hudRoot.transform, "Kills", "KILLS 00",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-54f, -50f), new Vector2(320f, 46f), 24f, dimBone, TextAlignmentOptions.Right, font);
+            hud.objectiveText = CreateText(hudRoot.transform, "Objective", "HOLD THE WAREHOUSE",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 148f), new Vector2(820f, 44f), 24f, new Color(0.6f, 0.58f, 0.52f), TextAlignmentOptions.Center, font);
+            hud.pickupText = CreateText(hudRoot.transform, "Pickup", string.Empty,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -92f), new Vector2(520f, 42f), 26f, Color.clear, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            hud.reloadText = CreateText(hudRoot.transform, "Reload", string.Empty,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -138f), new Vector2(520f, 42f), 24f, Color.clear, TextAlignmentOptions.Center, font);
+            CreateText(hudRoot.transform, "Crosshair", "+", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(50f, 50f), 30f, new Color(0.72f, 0.76f, 0.72f, 0.75f), TextAlignmentOptions.Center, font);
+            hud.hitmarkerText = CreateText(hudRoot.transform, "Hitmarker", "x", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(50f, 50f), 38f, new Color(0.86f, 0.9f, 0.88f, 0f), TextAlignmentOptions.Center, font, FontStyles.Bold);
+            hudRoot.SetActive(false);
+
+            uiManager = canvasGo.AddComponent<UIManager>();
+            UIManager ui = uiManager;
+            ui.gameManager = gameManager;
+            ui.fadeOverlay = fadeGroup;
+            ui.fadeImage = fadeGo.GetComponent<Image>();
+
+            // Home.
+            GameObject home = CreatePanel(canvasGo.transform, "HomePanel", new Color(0f, 0f, 0f, 0.38f));
+            uiManager.homePanel = home;
+            TextMeshProUGUI title = CreateText(home.transform, "Title", "LAST STAND", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 250f), new Vector2(1200f, 190f), 118f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            title.characterSpacing = 15f;
+            FlickerText flicker = home.AddComponent<FlickerText>();
+            flicker.target = title;
+            flicker.baseColor = bone;
+            flicker.dimColor = new Color(0.25f, 0.23f, 0.21f, 0.7f);
+
+            CreateText(home.transform, "Subtitle", "THE WAREHOUSE IS NOT EMPTY", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 158f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
+
+            TextMeshProUGUI pressKey = CreateText(home.transform, "PressKey", "PRESS ANY KEY TO SURVIVE", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 86f), new Vector2(900f, 46f), 28f, new Color(0.78f, 0.74f, 0.66f, 0.8f), TextAlignmentOptions.Center, font, FontStyles.Bold);
+            pressKey.characterSpacing = 5f;
+            PulseText pulse = pressKey.gameObject.AddComponent<PulseText>();
+            pulse.target = pressKey;
+
+            CreateButton(home.transform, "START", new Vector2(0f, -18f), bone, font, () => gameManager.StartGame());
+            CreateButton(home.transform, "SETTINGS", new Vector2(0f, -108f), dimBone, font, () => ui.OpenSettings());
+            CreateButton(home.transform, "QUIT", new Vector2(0f, -198f), dimBone, font, () => gameManager.QuitGame());
+
+            // Settings.
+            GameObject settings = CreatePanel(canvasGo.transform, "SettingsPanel", new Color(0.01f, 0.012f, 0.012f, 0.9f));
+            settings.SetActive(false);
+            uiManager.settingsPanel = settings;
+            CreateText(settings.transform, "SettingsTitle", "SETTINGS", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 250f), new Vector2(700f, 90f), 58f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            uiManager.sensitivityLabel = CreateText(settings.transform, "SensitivityLabel", "MOUSE  0.11", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-290f, 100f), new Vector2(360f, 44f), 26f, dimBone, TextAlignmentOptions.Left, font);
+            uiManager.volumeLabel = CreateText(settings.transform, "VolumeLabel", "VOLUME  85%", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-290f, -20f), new Vector2(360f, 44f), 26f, dimBone, TextAlignmentOptions.Left, font);
+            uiManager.sensitivitySlider = CreateSlider(settings.transform, "SensitivitySlider", new Vector2(150f, 112f), 0.11f);
+            uiManager.volumeSlider = CreateSlider(settings.transform, "VolumeSlider", new Vector2(150f, -8f), 0.85f);
+            CreateButton(settings.transform, "BACK", new Vector2(0f, -180f), bone, font, () => ui.CloseSettings());
+
+            // Pause.
+            GameObject pause = CreatePanel(canvasGo.transform, "PausePanel", new Color(0.01f, 0.012f, 0.012f, 0.82f));
+            pause.SetActive(false);
+            uiManager.pausePanel = pause;
+            CreateText(pause.transform, "PauseTitle", "PAUSED", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 240f), new Vector2(700f, 100f), 64f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            CreateButton(pause.transform, "RESUME", new Vector2(0f, 40f), bone, font, () => gameManager.ResumeGame());
+            CreateButton(pause.transform, "SETTINGS", new Vector2(0f, -50f), dimBone, font, () => ui.OpenSettings());
+            CreateButton(pause.transform, "QUIT TO TITLE", new Vector2(0f, -140f), dimBone, font, () => gameManager.ReturnHome());
+
+            // Victory.
+            GameObject victory = CreatePanel(canvasGo.transform, "VictoryPanel", new Color(0.012f, 0.018f, 0.014f, 0.9f));
+            victory.SetActive(false);
+            uiManager.victoryPanel = victory;
+            CreateText(victory.transform, "VictoryTitle", "SURVIVOR", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 235f), new Vector2(900f, 120f), 76f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            CreateText(victory.transform, "VictorySub", "DAWN FOUND YOU STILL BREATHING", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 150f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
+            uiManager.victoryStatsText = CreateText(victory.transform, "VictoryStats", string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 15f), new Vector2(600f, 180f), 32f, bone, TextAlignmentOptions.Center, font);
+            CreateButton(victory.transform, "RETRY", new Vector2(0f, -165f), bone, font, () => gameManager.RestartRun());
+            CreateButton(victory.transform, "TITLE", new Vector2(0f, -255f), dimBone, font, () => gameManager.ReturnHome());
+
+            // Defeat.
+            GameObject defeat = CreatePanel(canvasGo.transform, "DefeatPanel", new Color(0.028f, 0.006f, 0.005f, 0.9f));
+            defeat.SetActive(false);
+            uiManager.defeatPanel = defeat;
+            TextMeshProUGUI defeatTitle = CreateText(defeat.transform, "DefeatTitle", "GAME OVER", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 235f), new Vector2(900f, 120f), 76f, blood, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            defeatTitle.characterSpacing = 8f;
+            CreateText(defeat.transform, "DefeatSub", "THE WAREHOUSE KEEPS WHAT IT TAKES", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 150f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
+            uiManager.defeatStatsText = CreateText(defeat.transform, "DefeatStats", string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 15f), new Vector2(600f, 180f), 32f, bone, TextAlignmentOptions.Center, font);
+            CreateButton(defeat.transform, "RETRY", new Vector2(0f, -165f), bone, font, () => gameManager.RestartRun());
+            CreateButton(defeat.transform, "TITLE", new Vector2(0f, -255f), dimBone, font, () => gameManager.ReturnHome());
+        }
+
+        static GameObject CreatePanel(Transform parent, string name, Color color)
+        {
+            GameObject panel = CreateImage(parent, name, color, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            return panel;
+        }
+
+        static GameObject CreateImage(Transform parent, string name, Color color, Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2 size)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            Image image = go.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return go;
+        }
+
+        static TextMeshProUGUI CreateText(Transform parent, string name, string content, Vector2 anchorMin, Vector2 anchorMax,
+            Vector2 position, Vector2 size, float fontSize, Color color, TextAlignmentOptions alignment, TMP_FontAsset font, FontStyles style = FontStyles.Normal)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            TextMeshProUGUI text = go.AddComponent<TextMeshProUGUI>();
+            text.font = font;
+            text.text = content;
+            text.fontSize = fontSize;
+            text.fontStyle = style;
+            text.color = color;
+            text.alignment = alignment;
+            text.enableWordWrapping = false;
+            text.overflowMode = TextOverflowModes.Overflow;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        static Button CreateButton(Transform parent, string label, Vector2 position, Color color, TMP_FontAsset font, UnityEngine.Events.UnityAction onClick)
+        {
+            GameObject go = CreateImage(parent, "Button_" + label.Replace(" ", "_"), new Color(0.045f, 0.05f, 0.047f, 0.88f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), position, new Vector2(350f, 66f));
+            Image image = go.GetComponent<Image>();
+            image.raycastTarget = true;
+            Button button = go.AddComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(0.16f, 0.17f, 0.16f, 1f);
+            colors.highlightedColor = new Color(0.28f, 0.27f, 0.24f, 1f);
+            colors.pressedColor = new Color(0.4f, 0.14f, 0.1f, 1f);
+            colors.selectedColor = colors.highlightedColor;
+            button.colors = colors;
+            button.onClick.AddListener(onClick);
+
+            CreateText(go.transform, "Label", label, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                27f, color, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            return button;
+        }
+
+        static Slider CreateSlider(Transform parent, string name, Vector2 position, float value)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            RectTransform rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(340f, 26f);
+
+            GameObject background = CreateImage(go.transform, "Background", new Color(0.1f, 0.11f, 0.105f, 1f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            background.GetComponent<Image>().raycastTarget = true;
+
+            GameObject fillArea = new GameObject("FillArea", typeof(RectTransform));
+            fillArea.transform.SetParent(go.transform, false);
+            RectTransform fillAreaRect = fillArea.GetComponent<RectTransform>();
+            fillAreaRect.anchorMin = new Vector2(0f, 0.25f);
+            fillAreaRect.anchorMax = new Vector2(1f, 0.75f);
+            fillAreaRect.offsetMin = Vector2.zero;
+            fillAreaRect.offsetMax = Vector2.zero;
+            GameObject fill = CreateImage(fillArea.transform, "Fill", new Color(0.42f, 0.3f, 0.22f, 1f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            GameObject handleArea = new GameObject("HandleArea", typeof(RectTransform));
+            handleArea.transform.SetParent(go.transform, false);
+            RectTransform handleAreaRect = handleArea.GetComponent<RectTransform>();
+            handleAreaRect.anchorMin = Vector2.zero;
+            handleAreaRect.anchorMax = Vector2.one;
+            handleAreaRect.offsetMin = new Vector2(-8f, 0f);
+            handleAreaRect.offsetMax = new Vector2(8f, 0f);
+            GameObject handle = CreateImage(handleArea.transform, "Handle", new Color(0.76f, 0.72f, 0.64f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(20f, 34f));
+            handle.GetComponent<Image>().raycastTarget = true;
+
+            Slider slider = go.AddComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = value;
+            slider.fillRect = fill.GetComponent<RectTransform>();
+            slider.handleRect = handle.GetComponent<RectTransform>();
+            slider.targetGraphic = handle.GetComponent<Image>();
+            slider.direction = Slider.Direction.LeftToRight;
+            return slider;
+        }
+
+        static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        // ---------------------------------------------------------------- primitives
+
+        static GameObject CreateBox(Transform parent, string name, Vector3 position, Vector3 scale, Material material, bool collider)
+        {
+            return CreatePrimitive(parent, name, PrimitiveType.Cube, position, scale, material, collider);
+        }
+
+        static GameObject CreateCylinder(Transform parent, string name, Vector3 position, Vector3 scale, Material material, bool collider)
+        {
+            return CreatePrimitive(parent, name, PrimitiveType.Cylinder, position, scale, material, collider);
+        }
+
+        static GameObject CreatePrimitive(Transform parent, string name, PrimitiveType type, Vector3 position, Vector3 scale, Material material, bool collider)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = position;
+            go.transform.localScale = scale;
+            Renderer renderer = go.GetComponent<Renderer>();
+            if (renderer != null) renderer.sharedMaterial = material;
+            Collider col = go.GetComponent<Collider>();
+            if (!collider && col != null) UnityEngine.Object.DestroyImmediate(col);
+            return go;
+        }
+
+        static void CreatePrimitive(Transform parent, string name, PrimitiveType type, Vector3 position, Vector3 scale, Material material, PrimitiveType unused, bool collider)
+        {
+            CreatePrimitive(parent, name, type, position, scale, material, collider);
+        }
+
+        static void WriteReadme()
+        {
+            string path = Path.Combine(Application.dataPath, "LastStand", "README.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string content =
+                "# LAST STAND\n\n" +
+                "Playable survival-horror FPS. Build the scene with **Last Stand > Build Playable Scene**.\n\n" +
+                "## Controls\n" +
+                "- WASD move, Shift sprint, C crouch\n" +
+                "- Mouse look, left click fire, right click aim, R reload\n" +
+                "- Esc pause\n\n" +
+                "## Swapping in realistic assets\n" +
+                "Select `SYSTEMS/AssetSwapSlots` and drop in your FBX/GLB prefabs, textures and audio.\n" +
+                "Four infected slots are supported: regular, fast/thin, heavy/bulky and female.\n" +
+                "Each slot expects a humanoid root with a capsule collider. If you supply a humanoid Animator Controller,\n" +
+                "the procedural placeholder motion is disabled automatically.\n\n" +
+                "All existing models, textures and sounds are deliberately placeholder slots. Replace them with\n" +
+                "photoreal scanned or hand-authored assets for the final look; no cartoon shading is used.\n\n" +
+                "## Waves\n" +
+                "1. 3 slow infected\n" +
+                "2. 5 faster infected\n" +
+                "3. 8 aggressive mixed infected\n\n" +
+                "Survive all three waves for SURVIVOR. Death shows GAME OVER with stats and restart.\n";
+            File.WriteAllText(path, content);
+            AssetDatabase.ImportAsset("Assets/LastStand/README.md", ImportAssetOptions.ForceSynchronousImport);
+        }
+    }
+}

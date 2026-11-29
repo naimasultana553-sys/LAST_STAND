@@ -1,0 +1,277 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace LastStand
+{
+    /// <summary>
+    /// Service rifle viewmodel and hitscan combat. Placeholder geometry is driven by the same
+    /// recoil, ADS and reload logic that a realistic rifle model would use.
+    /// </summary>
+    public class WeaponController : MonoBehaviour
+    {
+        [Header("References")]
+        public GameManager gameManager;
+        public Camera fpsCamera;
+        public PlayerController player;
+        public HUD hud;
+        public AudioManager audioManager;
+        public Transform weaponRoot;
+        public Transform muzzle;
+        public Light muzzleLight;
+        public ParticleSystem muzzleFlash;
+        public GameObject impactPrefab;
+
+        [Header("Weapon tuning")]
+        public int magazineSize = 30;
+        public int startingReserve = 180;
+        public int damage = 34;
+        public int headshotDamage = 100;
+        public float fireInterval = 0.11f;
+        public float reloadDuration = 2.05f;
+        public float baseSpread = 0.005f;
+        public float movingSpread = 0.018f;
+        public float adsSpread = 0.001f;
+        public float range = 120f;
+        public float adsFov = 52f;
+        public float hipFov = 74f;
+
+        public LayerMask hitMask = ~0;
+
+        int ammoInMagazine;
+        int reserveAmmo;
+        float nextFireTime;
+        float muzzleTimer;
+        bool reloading;
+        bool aiming;
+        Coroutine reloadRoutine;
+
+        Vector3 weaponBasePosition;
+        Quaternion weaponBaseRotation;
+        Vector3 recoilOffset;
+        Vector3 recoilRotation;
+
+        public int AmmoInMagazine => ammoInMagazine;
+        public int ReserveAmmo => reserveAmmo;
+        public bool IsReloading => reloading;
+        public string AmmoText => ammoInMagazine.ToString("00") + " / " + reserveAmmo.ToString("000");
+
+        void Awake()
+        {
+            ammoInMagazine = magazineSize;
+            reserveAmmo = startingReserve;
+        }
+
+        void Start()
+        {
+            if (weaponRoot != null)
+            {
+                weaponBasePosition = weaponRoot.localPosition;
+                weaponBaseRotation = weaponRoot.localRotation;
+            }
+            if (muzzleLight != null)
+                muzzleLight.enabled = false;
+            if (fpsCamera != null)
+                fpsCamera.fieldOfView = hipFov;
+        }
+
+        void Update()
+        {
+            UpdateMuzzleFlash();
+            UpdateViewmodel();
+
+            if (gameManager == null || gameManager.State != GameState.Playing || player == null || !player.IsAlive)
+                return;
+
+            bool ads = Mouse.current != null && Mouse.current.rightButton.isPressed;
+            aiming = ads && !reloading;
+            if (fpsCamera != null)
+                fpsCamera.fieldOfView = Mathf.Lerp(fpsCamera.fieldOfView, aiming ? adsFov : hipFov, 12f * Time.deltaTime);
+
+            if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+                Reload();
+
+            bool trigger = Mouse.current != null && Mouse.current.leftButton.isPressed;
+            if (trigger && Time.time >= nextFireTime)
+                TryShoot();
+        }
+
+        void UpdateViewmodel()
+        {
+            if (weaponRoot == null)
+                return;
+
+            float adsBlend = aiming ? 1f : 0f;
+            Vector3 adsPos = new Vector3(0f, -0.155f, 0.32f);
+            Vector3 targetPos = weaponBasePosition + recoilOffset;
+            targetPos = Vector3.Lerp(targetPos, adsPos + recoilOffset * 0.35f, adsBlend);
+
+            if (reloading)
+            {
+                float phase = Mathf.PingPong(Time.time * 2.2f, 1f);
+                targetPos += new Vector3(0.08f, -0.22f * phase, -0.05f);
+            }
+
+            weaponRoot.localPosition = Vector3.Lerp(weaponRoot.localPosition, targetPos, 18f * Time.deltaTime);
+
+            Quaternion targetRot = weaponBaseRotation * Quaternion.Euler(recoilRotation);
+            if (reloading)
+                targetRot *= Quaternion.Euler(28f, 18f, 0f);
+            weaponRoot.localRotation = Quaternion.Slerp(weaponRoot.localRotation, targetRot, 16f * Time.deltaTime);
+
+            recoilOffset = Vector3.Lerp(recoilOffset, Vector3.zero, 11f * Time.deltaTime);
+            recoilRotation = Vector3.Lerp(recoilRotation, Vector3.zero, 13f * Time.deltaTime);
+        }
+
+        void UpdateMuzzleFlash()
+        {
+            if (muzzleTimer <= 0f)
+                return;
+            muzzleTimer -= Time.deltaTime;
+            if (muzzleTimer <= 0f && muzzleLight != null)
+                muzzleLight.enabled = false;
+        }
+
+        public bool TryShoot()
+        {
+            if (reloading || ammoInMagazine <= 0)
+            {
+                if (ammoInMagazine <= 0 && !reloading)
+                    Reload();
+                return false;
+            }
+            if (gameManager == null || gameManager.State != GameState.Playing)
+                return false;
+
+            nextFireTime = Time.time + fireInterval;
+            ammoInMagazine--;
+            Recoil();
+            FlashMuzzle();
+            if (audioManager != null) audioManager.PlayShot();
+            if (hud != null) hud.SetAmmo(AmmoText);
+
+            FireRaycast();
+            return true;
+        }
+
+        void FireRaycast()
+        {
+            if (fpsCamera == null)
+                return;
+
+            float spread = aiming ? adsSpread : baseSpread;
+            if (player != null && player.IsMoving)
+                spread += movingSpread;
+            if (player != null && player.IsCrouched)
+                spread *= 0.6f;
+
+            Vector3 direction = fpsCamera.transform.forward;
+            direction += fpsCamera.transform.right * Random.Range(-spread, spread);
+            direction += fpsCamera.transform.up * Random.Range(-spread, spread);
+            direction.Normalize();
+
+            Ray ray = new Ray(fpsCamera.transform.position, direction);
+            if (!Physics.Raycast(ray, out RaycastHit hit, range, hitMask, QueryTriggerInteraction.Ignore))
+                return;
+
+            Zombie zombie = hit.collider.GetComponentInParent<Zombie>();
+            bool headshot = hit.collider.gameObject.name.Contains("Head");
+
+            if (zombie != null && !zombie.IsDead)
+            {
+                zombie.TakeDamage(headshot ? headshotDamage : damage, hit.point, headshot);
+                if (audioManager != null) audioManager.PlayFleshHit();
+                if (hud != null) hud.ShowHitmarker(headshot);
+            }
+            else if (impactPrefab != null)
+            {
+                GameObject impact = Instantiate(impactPrefab, hit.point + hit.normal * 0.02f, Quaternion.LookRotation(hit.normal));
+                Destroy(impact, 1.4f);
+            }
+        }
+
+        void Recoil()
+        {
+            recoilOffset += new Vector3(Random.Range(-0.012f, 0.012f), 0.028f, -0.055f);
+            recoilRotation += new Vector3(-2.4f, Random.Range(-0.8f, 0.8f), 0f);
+            if (player != null)
+            {
+                // A subtle whole-camera kick is handled by the player's camera shake on damage;
+                // the rifle itself carries the recoil so ADS stays readable.
+            }
+        }
+
+        void FlashMuzzle()
+        {
+            if (muzzleLight != null)
+            {
+                muzzleLight.enabled = true;
+                muzzleLight.intensity = 5.5f;
+                muzzleTimer = 0.055f;
+            }
+            if (muzzleFlash != null)
+                muzzleFlash.Play();
+        }
+
+        public void Reload()
+        {
+            if (reloading || ammoInMagazine >= magazineSize || reserveAmmo <= 0)
+                return;
+            reloadRoutine = StartCoroutine(ReloadRoutine());
+        }
+
+        IEnumerator ReloadRoutine()
+        {
+            reloading = true;
+            aiming = false;
+            if (audioManager != null) audioManager.PlayReload();
+            if (hud != null) hud.SetReloading(true);
+
+            yield return new WaitForSeconds(reloadDuration);
+
+            int needed = magazineSize - ammoInMagazine;
+            int loaded = Mathf.Min(needed, reserveAmmo);
+            ammoInMagazine += loaded;
+            reserveAmmo -= loaded;
+            reloading = false;
+            reloadRoutine = null;
+            if (hud != null)
+            {
+                hud.SetReloading(false);
+                hud.SetAmmo(AmmoText);
+            }
+        }
+
+        public void AddAmmo(int amount)
+        {
+            reserveAmmo += Mathf.Max(0, amount);
+            if (hud != null) hud.SetAmmo(AmmoText);
+        }
+
+        public void CancelReload()
+        {
+            if (reloadRoutine != null)
+                StopCoroutine(reloadRoutine);
+            reloadRoutine = null;
+            reloading = false;
+            if (hud != null) hud.SetReloading(false);
+        }
+
+        public void ResetWeapon()
+        {
+            CancelReload();
+            ammoInMagazine = magazineSize;
+            reserveAmmo = startingReserve;
+            nextFireTime = 0f;
+            aiming = false;
+            recoilOffset = Vector3.zero;
+            recoilRotation = Vector3.zero;
+            if (fpsCamera != null) fpsCamera.fieldOfView = hipFov;
+            if (hud != null)
+            {
+                hud.SetAmmo(AmmoText);
+                hud.SetReloading(false);
+            }
+        }
+    }
+}

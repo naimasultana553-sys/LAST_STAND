@@ -1,0 +1,6 @@
+{
+    "name": "LastStand.PlayModeTests",
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}
