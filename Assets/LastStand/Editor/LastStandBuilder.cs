@@ -647,7 +647,7 @@ namespace LastStand.Editor
                 },
                 new WaveDefinition
                 {
-                    label = "LAST STAND", shamblers = 4, runners = 2, brutes = 1, females = 1,
+                    label = "LAST STAND", shamblers = 4, runners = 3, brutes = 2, females = 1,
                     spawnInterval = 0.95f, speedMultiplier = 1.28f, healthMultiplier = 1.18f
                 }
             };

@@ -30,8 +30,19 @@ public class LastStandFullLoopTests
     static object Get(Component manager, string property)
     {
         PropertyInfo info = ManagerType.GetProperty(property);
-        Assert.IsNotNull(info, "Missing property: " + property);
-        return info.GetValue(manager);
+        if (info != null)
+            return info.GetValue(manager);
+
+        FieldInfo field = ManagerType.GetField(property);
+        Assert.IsNotNull(field, "Missing property or field: " + property);
+        return field.GetValue(manager);
+    }
+
+    static int Field(object target, string name)
+    {
+        FieldInfo info = target.GetType().GetField(name);
+        Assert.IsNotNull(info, "Missing field: " + name);
+        return Convert.ToInt32(info.GetValue(target));
     }
 
     static string Snapshot(Component manager)
@@ -75,6 +86,14 @@ public class LastStandFullLoopTests
 
         Component gm = UnityEngine.Object.FindFirstObjectByType(type) as Component;
         Assert.IsNotNull(gm, "GameManager missing from built scene");
+
+        Array waves = Get(gm, "waves") as Array;
+        Assert.IsNotNull(waves, "Wave definitions missing from built scene");
+        Assert.AreEqual(3, waves.Length, "Expected three waves");
+        object finalWave = waves.GetValue(waves.Length - 1);
+        int finalCount = Field(finalWave, "shamblers") + Field(finalWave, "runners") +
+                         Field(finalWave, "brutes") + Field(finalWave, "females");
+        Assert.AreEqual(10, finalCount, "Final wave should contain ten infected");
 
         GameObject settingsPanel = FindObjectAnywhere("SettingsPanel");
         Assert.IsNotNull(settingsPanel, "SettingsPanel missing from built scene");

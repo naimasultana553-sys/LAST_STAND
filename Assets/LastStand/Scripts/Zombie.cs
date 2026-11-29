@@ -56,8 +56,11 @@ namespace LastStand
         float deathProgress;
         float deathTiltSide;
         Vector3 deathVisualStart;
+        Vector3 visualStartScale;
         Quaternion visualStartRotation;
         Quaternion torsoStartRotation;
+        float headTiltOffset;
+        float hunchOffset;
         float animClock;
         float fallbackAvoidTimer;
 
@@ -71,11 +74,14 @@ namespace LastStand
             if (visualRoot != null)
             {
                 visualStartRotation = visualRoot.localRotation;
+                visualStartScale = visualRoot.localScale;
                 deathVisualStart = visualRoot.localPosition;
             }
             if (torso != null)
                 torsoStartRotation = torso.localRotation;
             gaitPhase = Random.Range(0f, Mathf.PI * 2f);
+            headTiltOffset = Random.Range(-9f, 9f);
+            hunchOffset = Random.Range(-5f, 6f);
             deathTiltSide = Random.value > 0.5f ? 1f : -1f;
         }
 
@@ -135,7 +141,52 @@ namespace LastStand
             if (animator != null && animator.runtimeAnimatorController != null)
                 proceduralMotion = false;
 
+            ApplyVisualVariation();
             attackTimer = Random.Range(0.3f, 1.2f);
+        }
+
+        void ApplyVisualVariation()
+        {
+            if (visualRoot == null)
+                return;
+
+            // Each infected gets a slightly different build so a wave never looks cloned.
+            Vector3 build = new Vector3(
+                Random.Range(0.94f, 1.07f),
+                Random.Range(0.95f, 1.07f),
+                Random.Range(0.93f, 1.08f));
+            visualRoot.localScale = Vector3.Scale(visualStartScale, build);
+
+            float tone = Random.Range(0.79f, 1.16f);
+            Color skinTint = new Color(
+                tone * Random.Range(0.94f, 1.06f),
+                tone * Random.Range(0.88f, 1.01f),
+                tone * Random.Range(0.82f, 0.97f), 1f);
+            Color bloodTint = new Color(1.12f, Random.Range(0.66f, 0.86f), Random.Range(0.64f, 0.82f), 1f);
+            Color eyeTint = new Color(Random.Range(0.78f, 1f), 1.12f, Random.Range(1.02f, 1.25f), 1f);
+
+            foreach (Renderer renderer in visualRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                Material material = renderer.sharedMaterial;
+                if (material == null)
+                    continue;
+
+                string part = renderer.gameObject.name.ToLowerInvariant();
+                bool eyeOrMouth = part.Contains("eye") || part.Contains("mouth") || part.Contains("tooth");
+                bool bloodPart = part.Contains("blood") || part.Contains("gore") || part.Contains("wound") ||
+                                 part.Contains("scar") || part.Contains("stain") || part.Contains("drip");
+                Color tint = eyeOrMouth ? eyeTint : (bloodPart ? bloodTint : skinTint);
+
+                MaterialPropertyBlock block = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(block);
+                if (material.HasProperty("_BaseColor"))
+                    block.SetColor("_BaseColor", material.GetColor("_BaseColor") * tint);
+                if (material.HasProperty("_Color"))
+                    block.SetColor("_Color", material.GetColor("_Color") * tint);
+                if (eyeOrMouth && material.HasProperty("_EmissionColor"))
+                    block.SetColor("_EmissionColor", material.GetColor("_EmissionColor") * Random.Range(1.1f, 1.8f));
+                renderer.SetPropertyBlock(block);
+            }
         }
 
         void Update()
@@ -267,7 +318,7 @@ namespace LastStand
             {
                 float forwardHunch = referencePose ? 25f : (kind == ZombieKind.Brute ? 24f : (kind == ZombieKind.Runner ? 32f : 19f));
                 torso.localRotation = torsoStartRotation * Quaternion.Euler(
-                    forwardHunch + uneven * 12f + stagger * 18f,
+                    forwardHunch + hunchOffset + uneven * 12f + stagger * 18f,
                     Mathf.Sin(phase * 0.5f) * 4f,
                     Mathf.Sin(phase) * (kind == ZombieKind.Female ? 6f : 3f));
             }
@@ -295,7 +346,7 @@ namespace LastStand
             if (head != null)
             {
                 float headPitch = referencePose ? 10f : -8f;
-                float headTilt = referencePose ? -24f : 0f;
+                float headTilt = (referencePose ? -24f : 0f) + headTiltOffset;
                 head.localRotation = Quaternion.Euler(
                     headPitch + Mathf.Sin(phase * 0.7f) * (referencePose ? 3f : 5f),
                     Mathf.Sin(phase * 0.31f) * (referencePose ? 5f : 9f),

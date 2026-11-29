@@ -891,9 +891,15 @@ namespace LastStand.Editor
             Mesh shinMeshL = CreateOrganicMesh(prefabName + "_ShinL", seed + 5.6f, 0.2f);
             Mesh shinMeshR = CreateOrganicMesh(prefabName + "_ShinR", seed + 5.9f, 0.2f);
 
-            GameObject torsoObject = CreateOrganic(visualRoot.transform, "Torso", torsoMesh,
-                new Vector3(0f, 1.16f, 0.02f), new Vector3(0.24f, 0.37f, 0.17f), clothMat, false);
+            // Keep the animated torso pivot at unit scale. The mesh carries the body size;
+            // children such as the head and arms then use real-world dimensions instead of
+            // being multiplied by the old (0.24, 0.37, 0.17) torso scale.
+            Vector3 torsoScale = new Vector3(0.24f, 0.37f, 0.17f);
+            GameObject torsoObject = new GameObject("Torso");
+            torsoObject.transform.SetParent(visualRoot.transform, false);
+            torsoObject.transform.localPosition = new Vector3(0f, 1.16f, 0.02f);
             Transform torso = torsoObject.transform;
+            CreateOrganic(torso, "TorsoMesh", torsoMesh, Vector3.zero, torsoScale, clothMat, false);
 
             CreateOrganic(visualRoot.transform, "Pelvis", pelvisMesh,
                 new Vector3(0f, 0.84f, 0f), new Vector3(0.2f, 0.16f, 0.15f), pantsMat, false);
@@ -1056,6 +1062,15 @@ namespace LastStand.Editor
             }
             CreateOrganic(shinL, "KneeGore_L", shinMeshL, new Vector3(0f, -0.12f, 0.08f), new Vector3(0.055f, 0.045f, 0.016f), Blood, false);
             CreateOrganic(shinR, "KneeGore_R", shinMeshR, new Vector3(0f, -0.1f, 0.08f), new Vector3(0.045f, 0.04f, 0.014f), BloodFresh, false);
+
+            // Child positions were authored against the old scaled torso. Convert them to
+            // the unit-scale pivot so the head, neck, arms and gore keep their real size.
+            foreach (Transform child in torso)
+            {
+                if (child.name == "TorsoMesh")
+                    continue;
+                child.localPosition = Vector3.Scale(child.localPosition, torsoScale);
+            }
 
             Zombie zombie = root.AddComponent<Zombie>();
             zombie.kind = kind;
