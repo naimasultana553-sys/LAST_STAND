@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 public class LastStandFullLoopTests
 {
@@ -36,6 +37,78 @@ public class LastStandFullLoopTests
     static string Snapshot(Component manager)
     {
         return Invoke(manager, "DebugSnapshot") as string ?? "no snapshot";
+    }
+
+    static GameObject FindObjectAnywhere(string name)
+    {
+        foreach (GameObject go in Resources.FindObjectsOfTypeAll<GameObject>())
+            if (go.name == name && go.scene.IsValid())
+                return go;
+        return null;
+    }
+
+    static bool HasParent(Transform transform, string parentName)
+    {
+        while (transform != null)
+        {
+            if (transform.name == parentName)
+                return true;
+            transform = transform.parent;
+        }
+        return false;
+    }
+
+    static Button FindButton(string panelName, string buttonName)
+    {
+        foreach (Button button in Resources.FindObjectsOfTypeAll<Button>())
+            if (button.name == buttonName && button.gameObject.scene.IsValid() &&
+                button.gameObject.activeInHierarchy && HasParent(button.transform, panelName))
+                return button;
+        return null;
+    }
+
+    [UnityTest]
+    public IEnumerator MenuButtonsWork()
+    {
+        Type type = ManagerType;
+        Assert.IsNotNull(type, "LastStand.GameManager type missing from Assembly-CSharp");
+
+        Component gm = UnityEngine.Object.FindFirstObjectByType(type) as Component;
+        Assert.IsNotNull(gm, "GameManager missing from built scene");
+
+        GameObject settingsPanel = FindObjectAnywhere("SettingsPanel");
+        Assert.IsNotNull(settingsPanel, "SettingsPanel missing from built scene");
+
+        Button homeSettings = FindButton("HomePanel", "Button_SETTINGS");
+        Assert.IsNotNull(homeSettings, "Home SETTINGS button missing or inactive");
+        homeSettings.onClick.Invoke();
+        yield return null;
+        Assert.IsTrue(settingsPanel.activeSelf, "SETTINGS button did not open the panel");
+
+        Button back = FindButton("SettingsPanel", "Button_BACK");
+        Assert.IsNotNull(back, "Settings BACK button missing or inactive");
+        back.onClick.Invoke();
+        yield return null;
+        Assert.IsFalse(settingsPanel.activeSelf, "BACK button did not close the panel");
+
+        Button start = FindButton("HomePanel", "Button_START");
+        Assert.IsNotNull(start, "START button missing or inactive");
+        start.onClick.Invoke();
+        yield return new WaitForSeconds(1f);
+        Assert.AreEqual("Playing", Get(gm, "State").ToString(), "START button did not begin the run. " + Snapshot(gm));
+
+        Invoke(gm, "PauseGame");
+        yield return null;
+        GameObject pausePanel = FindObjectAnywhere("PausePanel");
+        Assert.IsNotNull(pausePanel, "PausePanel missing from built scene");
+        Assert.IsTrue(pausePanel.activeSelf, "Pause did not show the pause panel");
+
+        Button resume = FindButton("PausePanel", "Button_RESUME");
+        Assert.IsNotNull(resume, "RESUME button missing or inactive");
+        resume.onClick.Invoke();
+        yield return null;
+        Assert.AreEqual("Playing", Get(gm, "State").ToString(), "RESUME button did not resume the run. " + Snapshot(gm));
+        Assert.IsFalse(pausePanel.activeSelf, "RESUME button did not hide the pause panel");
     }
 
     [UnityTest]

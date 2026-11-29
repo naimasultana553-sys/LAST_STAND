@@ -3,6 +3,7 @@ using System.IO;
 using TMPro;
 using Unity.AI.Navigation;
 using UnityEditor;
+using UnityEditor.Events;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
@@ -763,9 +764,9 @@ namespace LastStand.Editor
             PulseText pulse = pressKey.gameObject.AddComponent<PulseText>();
             pulse.target = pressKey;
 
-            CreateButton(home.transform, "START", new Vector2(0f, -18f), bone, font, () => gameManager.StartGame());
-            CreateButton(home.transform, "SETTINGS", new Vector2(0f, -108f), dimBone, font, () => ui.OpenSettings());
-            CreateButton(home.transform, "QUIT", new Vector2(0f, -198f), dimBone, font, () => gameManager.QuitGame());
+            CreateButton(home.transform, "START", new Vector2(0f, -18f), bone, font, ui.StartGame);
+            CreateButton(home.transform, "SETTINGS", new Vector2(0f, -108f), dimBone, font, ui.OpenSettings);
+            CreateButton(home.transform, "QUIT", new Vector2(0f, -198f), dimBone, font, ui.QuitGame);
 
             // Settings.
             GameObject settings = CreatePanel(canvasGo.transform, "SettingsPanel", new Color(0.01f, 0.012f, 0.012f, 0.9f));
@@ -779,9 +780,9 @@ namespace LastStand.Editor
                 new Vector2(-290f, -20f), new Vector2(360f, 44f), 26f, dimBone, TextAlignmentOptions.Left, font);
             uiManager.sensitivitySlider = CreateSlider(settings.transform, "SensitivitySlider", new Vector2(150f, 112f), 0.11f);
             uiManager.volumeSlider = CreateSlider(settings.transform, "VolumeSlider", new Vector2(150f, -8f), 0.85f);
-            Button fullscreenButton = CreateButton(settings.transform, "FULLSCREEN  ON", new Vector2(0f, -180f), bone, font, () => ui.ToggleFullscreen());
+            Button fullscreenButton = CreateButton(settings.transform, "FULLSCREEN  ON", new Vector2(0f, -180f), bone, font, ui.ToggleFullscreen);
             uiManager.fullscreenLabel = fullscreenButton.GetComponentInChildren<TextMeshProUGUI>();
-            CreateButton(settings.transform, "BACK", new Vector2(0f, -260f), dimBone, font, () => ui.CloseSettings());
+            CreateButton(settings.transform, "BACK", new Vector2(0f, -260f), dimBone, font, ui.CloseSettings);
 
             // Pause.
             GameObject pause = CreatePanel(canvasGo.transform, "PausePanel", new Color(0.01f, 0.012f, 0.012f, 0.82f));
@@ -789,9 +790,9 @@ namespace LastStand.Editor
             uiManager.pausePanel = pause;
             CreateText(pause.transform, "PauseTitle", "PAUSED", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 240f), new Vector2(700f, 100f), 64f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
-            CreateButton(pause.transform, "RESUME", new Vector2(0f, 40f), bone, font, () => gameManager.ResumeGame());
-            CreateButton(pause.transform, "SETTINGS", new Vector2(0f, -50f), dimBone, font, () => ui.OpenSettings());
-            CreateButton(pause.transform, "QUIT TO TITLE", new Vector2(0f, -140f), dimBone, font, () => gameManager.ReturnHome());
+            CreateButton(pause.transform, "RESUME", new Vector2(0f, 40f), bone, font, ui.ResumeGame);
+            CreateButton(pause.transform, "SETTINGS", new Vector2(0f, -50f), dimBone, font, ui.OpenSettings);
+            CreateButton(pause.transform, "QUIT TO TITLE", new Vector2(0f, -140f), dimBone, font, ui.ReturnHome);
 
             // Victory.
             GameObject victory = CreatePanel(canvasGo.transform, "VictoryPanel", new Color(0.012f, 0.018f, 0.014f, 0.9f));
@@ -803,8 +804,8 @@ namespace LastStand.Editor
                 new Vector2(0f, 150f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
             uiManager.victoryStatsText = CreateText(victory.transform, "VictoryStats", string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 15f), new Vector2(600f, 180f), 32f, bone, TextAlignmentOptions.Center, font);
-            CreateButton(victory.transform, "RETRY", new Vector2(0f, -165f), bone, font, () => gameManager.RestartRun());
-            CreateButton(victory.transform, "TITLE", new Vector2(0f, -255f), dimBone, font, () => gameManager.ReturnHome());
+            CreateButton(victory.transform, "RETRY", new Vector2(0f, -165f), bone, font, ui.RestartRun);
+            CreateButton(victory.transform, "TITLE", new Vector2(0f, -255f), dimBone, font, ui.ReturnHome);
 
             // Defeat.
             GameObject defeat = CreatePanel(canvasGo.transform, "DefeatPanel", new Color(0.028f, 0.006f, 0.005f, 0.9f));
@@ -817,8 +818,8 @@ namespace LastStand.Editor
                 new Vector2(0f, 150f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
             uiManager.defeatStatsText = CreateText(defeat.transform, "DefeatStats", string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 15f), new Vector2(600f, 180f), 32f, bone, TextAlignmentOptions.Center, font);
-            CreateButton(defeat.transform, "RETRY", new Vector2(0f, -165f), bone, font, () => gameManager.RestartRun());
-            CreateButton(defeat.transform, "TITLE", new Vector2(0f, -255f), dimBone, font, () => gameManager.ReturnHome());
+            CreateButton(defeat.transform, "RETRY", new Vector2(0f, -165f), bone, font, ui.RestartRun);
+            CreateButton(defeat.transform, "TITLE", new Vector2(0f, -255f), dimBone, font, ui.ReturnHome);
         }
 
         static GameObject CreatePanel(Transform parent, string name, Color color)
@@ -878,7 +879,7 @@ namespace LastStand.Editor
             colors.pressedColor = new Color(0.4f, 0.14f, 0.1f, 1f);
             colors.selectedColor = colors.highlightedColor;
             button.colors = colors;
-            button.onClick.AddListener(onClick);
+            UnityEventTools.AddPersistentListener(button.onClick, onClick);
 
             CreateText(go.transform, "Label", label, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
                 27f, color, TextAlignmentOptions.Center, font, FontStyles.Bold);

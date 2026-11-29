@@ -108,6 +108,31 @@ namespace LastStand
             }
         }
 
+        public void StartGame()
+        {
+            if (gameManager != null) gameManager.StartGame();
+        }
+
+        public void QuitGame()
+        {
+            if (gameManager != null) gameManager.QuitGame();
+        }
+
+        public void ResumeGame()
+        {
+            if (gameManager != null) gameManager.ResumeGame();
+        }
+
+        public void ReturnHome()
+        {
+            if (gameManager != null) gameManager.ReturnHome();
+        }
+
+        public void RestartRun()
+        {
+            if (gameManager != null) gameManager.RestartRun();
+        }
+
         public void ShowHome()
         {
             settingsOpen = false;
