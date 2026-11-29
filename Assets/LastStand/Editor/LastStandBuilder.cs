@@ -31,6 +31,9 @@ namespace LastStand.Editor
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             ConfigureWorld();
 
+            PlayerSettings.fullScreenMode = FullScreenMode.ExclusiveFullScreen;
+            PlayerSettings.defaultIsNativeResolution = true;
+
             GameObject environment = CreateEnvironment();
             GameObject systems = new GameObject("SYSTEMS");
             GameObject homeSilhouette = CreateHomeSilhouette(environment.transform);
@@ -64,6 +67,7 @@ namespace LastStand.Editor
             gameManager.spawnPoints = spawnPoints;
             gameManager.pickups = pickups;
             gameManager.bloodDecalPrefab = LastStandAssetFactory.BloodDecal;
+            gameManager.bloodBurstPrefab = LastStandAssetFactory.BloodBurst;
             gameManager.waves = CreateWaves();
 
             playerController.gameManager = gameManager;
@@ -98,12 +102,12 @@ namespace LastStand.Editor
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.075f, 0.085f, 0.085f);
-            RenderSettings.fogDensity = 0.038f;
+            RenderSettings.fogColor = new Color(0.095f, 0.105f, 0.102f);
+            RenderSettings.fogDensity = 0.022f;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.075f, 0.082f, 0.08f);
+            RenderSettings.ambientLight = new Color(0.14f, 0.15f, 0.145f);
             RenderSettings.skybox = null;
-            RenderSettings.reflectionIntensity = 0.2f;
+            RenderSettings.reflectionIntensity = 0.32f;
 
             GameObject volumeGo = new GameObject("GlobalVolume");
             Volume volume = volumeGo.AddComponent<Volume>();
@@ -247,20 +251,59 @@ namespace LastStand.Editor
                 new Vector3(6.7f, 0.015f, -3.2f),
                 new Vector3(-8.5f, 0.015f, 9f),
                 new Vector3(2.4f, 0.015f, 12f),
-                new Vector3(11.5f, 0.015f, 6f)
+                new Vector3(11.5f, 0.015f, 6f),
+                new Vector3(-2.1f, 0.015f, -8.4f),
+                new Vector3(3.4f, 0.015f, 3.1f),
+                new Vector3(-12f, 0.015f, -2f),
+                new Vector3(7.8f, 0.015f, 13f),
+                new Vector3(0.4f, 0.015f, -13f)
             };
-            foreach (Vector3 position in positions)
+            for (int i = 0; i < positions.Length; i++)
             {
                 GameObject stain = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                stain.name = "BloodStain";
+                stain.name = "BloodStain_" + i.ToString("00");
                 stain.transform.SetParent(parent, false);
-                stain.transform.position = position;
-                stain.transform.rotation = Quaternion.Euler(90f, 0f, UnityEngine.Random.Range(0f, 360f));
-                stain.transform.localScale = new Vector3(UnityEngine.Random.Range(1.1f, 2.4f), UnityEngine.Random.Range(0.8f, 1.8f), 1f);
-                stain.GetComponent<Renderer>().sharedMaterial = LastStandAssetFactory.Blood;
+                stain.transform.position = positions[i];
+                stain.transform.rotation = Quaternion.Euler(90f, 0f, (i * 47f) % 360f);
+                stain.transform.localScale = new Vector3(1.2f + (i % 3) * 0.42f, 0.85f + (i % 4) * 0.23f, 1f);
+                stain.GetComponent<Renderer>().sharedMaterial = i % 3 == 0 ? LastStandAssetFactory.BloodFresh : LastStandAssetFactory.Blood;
                 Collider collider = stain.GetComponent<Collider>();
                 if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
             }
+
+            // Wall splatters catch the torch and tell the story of what happened here.
+            CreateBloodQuad(parent, "WallSplatter_N1", new Vector3(-4.2f, 1.8f, 16.42f), new Vector3(0f, 180f, 0f), new Vector3(1.6f, 2.3f, 1f), false);
+            CreateBloodQuad(parent, "WallSplatter_N2", new Vector3(7.6f, 2.4f, 16.42f), new Vector3(0f, 180f, 12f), new Vector3(1.1f, 1.5f, 1f), true);
+            CreateBloodQuad(parent, "WallSplatter_W", new Vector3(-16.42f, 1.1f, 4.6f), new Vector3(0f, 90f, -9f), new Vector3(1.5f, 1.2f, 1f), false);
+            CreateBloodQuad(parent, "WallSplatter_E", new Vector3(16.42f, 2.1f, -5.5f), new Vector3(0f, -90f, 14f), new Vector3(1.9f, 1.4f, 1f), true);
+            CreateBloodQuad(parent, "WallSplatter_S", new Vector3(-1.4f, 1.5f, -16.42f), new Vector3(0f, 0f, -12f), new Vector3(1.3f, 1.9f, 1f), false);
+
+            // Drag marks lead from the centre of the room toward the loading bay.
+            for (int i = 0; i < 7; i++)
+            {
+                GameObject drag = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                drag.name = "DragMark_" + i.ToString("00");
+                drag.transform.SetParent(parent, false);
+                drag.transform.position = new Vector3(-2.8f + i * 0.65f, 0.018f, 1.4f + i * 0.52f);
+                drag.transform.rotation = Quaternion.Euler(90f, 0f, 38f + (i % 2) * 7f);
+                drag.transform.localScale = new Vector3(0.28f, 0.85f, 1f);
+                drag.GetComponent<Renderer>().sharedMaterial = LastStandAssetFactory.Blood;
+                Collider collider = drag.GetComponent<Collider>();
+                if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
+            }
+        }
+
+        static void CreateBloodQuad(Transform parent, string name, Vector3 position, Vector3 euler, Vector3 scale, bool fresh)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = name;
+            quad.transform.SetParent(parent, false);
+            quad.transform.position = position;
+            quad.transform.rotation = Quaternion.Euler(euler);
+            quad.transform.localScale = scale;
+            quad.GetComponent<Renderer>().sharedMaterial = fresh ? LastStandAssetFactory.BloodFresh : LastStandAssetFactory.Blood;
+            Collider collider = quad.GetComponent<Collider>();
+            if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
         }
 
         static void AddCeilingPipes(Transform parent)
@@ -295,18 +338,34 @@ namespace LastStand.Editor
                 Light light = lamp.AddComponent<Light>();
                 light.type = LightType.Point;
                 light.color = i % 2 == 0 ? new Color(1f, 0.78f, 0.48f) : new Color(0.68f, 0.83f, 0.9f);
-                light.intensity = 3.4f;
-                light.range = 11f;
+                light.intensity = 5.2f;
+                light.range = 14f;
                 light.shadows = LightShadows.Soft;
-                light.shadowStrength = 0.82f;
+                light.shadowStrength = 0.76f;
                 light.shadowBias = 0.045f;
 
                 FlickerLight flicker = lamp.AddComponent<FlickerLight>();
                 flicker.target = light;
-                flicker.baseIntensity = 3.4f;
-                flicker.noiseAmount = 0.5f;
-                flicker.blackoutChance = i == 4 ? 0.035f : 0.012f;
+                flicker.baseIntensity = 5.2f;
+                flicker.noiseAmount = 0.38f;
+                flicker.blackoutChance = i == 4 ? 0.022f : 0.008f;
             }
+
+            GameObject emergency = new GameObject("EmergencyLight");
+            emergency.transform.SetParent(parent, false);
+            emergency.transform.position = new Vector3(0f, 4.4f, 15.2f);
+            Light red = emergency.AddComponent<Light>();
+            red.type = LightType.Point;
+            red.color = new Color(0.9f, 0.07f, 0.035f);
+            red.intensity = 2.4f;
+            red.range = 10f;
+            red.shadows = LightShadows.Soft;
+            red.shadowStrength = 0.55f;
+            FlickerLight emergencyFlicker = emergency.AddComponent<FlickerLight>();
+            emergencyFlicker.target = red;
+            emergencyFlicker.baseIntensity = 2.4f;
+            emergencyFlicker.noiseAmount = 0.28f;
+            emergencyFlicker.blackoutChance = 0.02f;
         }
 
         static void AddMoonlight(Transform parent)
@@ -378,14 +437,14 @@ namespace LastStand.Editor
             root.transform.SetParent(parent, false);
             Vector3[] positions =
             {
-                new Vector3(-13f, 0.15f, -12f),
-                new Vector3(13f, 0.15f, -12f),
-                new Vector3(-13f, 0.15f, 12f),
-                new Vector3(13f, 0.15f, 12f),
-                new Vector3(0f, 0.15f, 14f),
-                new Vector3(-14f, 0.15f, 0f),
-                new Vector3(14f, 0.15f, 0f),
-                new Vector3(0f, 0.15f, -14f)
+                new Vector3(-13f, 0.02f, -12f),
+                new Vector3(13f, 0.02f, -12f),
+                new Vector3(-13f, 0.02f, 12f),
+                new Vector3(13f, 0.02f, 12f),
+                new Vector3(0f, 0.02f, 14f),
+                new Vector3(-14f, 0.02f, 0f),
+                new Vector3(14f, 0.02f, 0f),
+                new Vector3(0f, 0.02f, -14f)
             };
             Transform[] points = new Transform[positions.Length];
             for (int i = 0; i < positions.Length; i++)
@@ -428,20 +487,20 @@ namespace LastStand.Editor
         {
             player = new GameObject("Player");
             player.transform.SetParent(parent, false);
-            player.transform.position = new Vector3(0f, 0.12f, -11f);
+            player.transform.position = new Vector3(0f, 0.02f, -11f);
             player.transform.rotation = Quaternion.identity;
             player.layer = 2;
 
             CharacterController character = player.AddComponent<CharacterController>();
-            character.height = 1.75f;
+            character.height = 1.9f;
             character.radius = 0.32f;
-            character.center = new Vector3(0f, 0.875f, 0f);
+            character.center = new Vector3(0f, 0.95f, 0f);
             character.stepOffset = 0.32f;
             character.slopeLimit = 48f;
 
             GameObject cameraGo = new GameObject("FPSCamera");
             cameraGo.transform.SetParent(player.transform, false);
-            cameraGo.transform.localPosition = new Vector3(0f, 1.62f, 0f);
+            cameraGo.transform.localPosition = new Vector3(0f, 1.78f, 0f);
             cameraGo.tag = "MainCamera";
             camera = cameraGo.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
@@ -461,8 +520,20 @@ namespace LastStand.Editor
             GameObject rifle = PrefabUtility.InstantiatePrefab(LastStandAssetFactory.Rifle) as GameObject;
             rifle.name = "RifleViewmodel";
             rifle.transform.SetParent(cameraGo.transform, false);
-            rifle.transform.localPosition = new Vector3(0.25f, -0.23f, 0.48f);
+            rifle.transform.localPosition = new Vector3(0.25f, -0.21f, 0.48f);
             rifle.transform.localRotation = Quaternion.Euler(0f, -3f, 0f);
+
+            GameObject torch = PrefabUtility.InstantiatePrefab(LastStandAssetFactory.Flashlight) as GameObject;
+            torch.name = "HandTorchViewmodel";
+            torch.transform.SetParent(cameraGo.transform, false);
+            torch.transform.localPosition = new Vector3(-0.31f, -0.29f, 0.42f);
+            torch.transform.localRotation = Quaternion.Euler(2f, 2f, 0f);
+            controller.flashlightRoot = torch.transform;
+            controller.flashlight = torch.transform.Find("HandFlashlight")?.GetComponent<Light>();
+
+            GameObject bloodBurst = PrefabUtility.InstantiatePrefab(LastStandAssetFactory.BloodBurst) as GameObject;
+            bloodBurst.name = "BloodBurstFX";
+            bloodBurst.transform.SetParent(parent, false);
 
             weapon = player.AddComponent<WeaponController>();
             weapon.fpsCamera = camera;
@@ -472,6 +543,7 @@ namespace LastStand.Editor
             weapon.muzzleLight = rifle.transform.Find("Muzzle/MuzzleLight")?.GetComponent<Light>();
             weapon.muzzleFlash = rifle.transform.Find("Muzzle/MuzzleFlash")?.GetComponent<ParticleSystem>();
             weapon.impactPrefab = LastStandAssetFactory.Impact;
+            weapon.bloodBurst = bloodBurst.GetComponent<ParticleSystem>();
             weapon.hitMask = ~(1 << 2);
             controller.weapon = weapon;
             controller.weaponAnchor = rifle.transform;
@@ -516,6 +588,7 @@ namespace LastStand.Editor
             slots.bruteZombiePrefab = LastStandAssetFactory.ZombieBrute;
             slots.femaleZombiePrefab = LastStandAssetFactory.ZombieFemale;
             slots.rifleViewModelPrefab = LastStandAssetFactory.Rifle;
+            slots.flashlightPrefab = LastStandAssetFactory.Flashlight;
             slots.concreteMaterial = LastStandAssetFactory.Concrete;
             slots.rustMaterial = LastStandAssetFactory.Rust;
             slots.metalMaterial = LastStandAssetFactory.Metal;
@@ -646,12 +719,18 @@ namespace LastStand.Editor
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(260f, 46f), 26f, dimBone, TextAlignmentOptions.Center, font);
             hud.killsText = CreateText(hudRoot.transform, "Kills", "KILLS 00",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-54f, -50f), new Vector2(320f, 46f), 24f, dimBone, TextAlignmentOptions.Right, font);
+            CreateText(hudRoot.transform, "PauseHint", "ESC / P   PAUSE",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-54f, -94f), new Vector2(320f, 38f), 20f,
+                new Color(0.6f, 0.6f, 0.56f, 0.8f), TextAlignmentOptions.Right, font, FontStyles.Bold);
             hud.objectiveText = CreateText(hudRoot.transform, "Objective", "HOLD THE WAREHOUSE",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 148f), new Vector2(820f, 44f), 24f, new Color(0.6f, 0.58f, 0.52f), TextAlignmentOptions.Center, font);
             hud.pickupText = CreateText(hudRoot.transform, "Pickup", string.Empty,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -92f), new Vector2(520f, 42f), 26f, Color.clear, TextAlignmentOptions.Center, font, FontStyles.Bold);
             hud.reloadText = CreateText(hudRoot.transform, "Reload", string.Empty,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -138f), new Vector2(520f, 42f), 24f, Color.clear, TextAlignmentOptions.Center, font);
+            hud.torchText = CreateText(hudRoot.transform, "Torch", "F  TORCH  ON",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(54f, 126f), new Vector2(420f, 34f), 21f,
+                new Color(0.79f, 0.76f, 0.57f, 0.85f), TextAlignmentOptions.Left, font, FontStyles.Bold);
             CreateText(hudRoot.transform, "Crosshair", "+", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(50f, 50f), 30f, new Color(0.72f, 0.76f, 0.72f, 0.75f), TextAlignmentOptions.Center, font);
             hud.hitmarkerText = CreateText(hudRoot.transform, "Hitmarker", "x", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
@@ -678,7 +757,7 @@ namespace LastStand.Editor
             CreateText(home.transform, "Subtitle", "THE WAREHOUSE IS NOT EMPTY", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 158f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
 
-            TextMeshProUGUI pressKey = CreateText(home.transform, "PressKey", "PRESS ANY KEY TO SURVIVE", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            TextMeshProUGUI pressKey = CreateText(home.transform, "PressKey", "CLICK START TO SURVIVE", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 86f), new Vector2(900f, 46f), 28f, new Color(0.78f, 0.74f, 0.66f, 0.8f), TextAlignmentOptions.Center, font, FontStyles.Bold);
             pressKey.characterSpacing = 5f;
             PulseText pulse = pressKey.gameObject.AddComponent<PulseText>();
@@ -700,7 +779,9 @@ namespace LastStand.Editor
                 new Vector2(-290f, -20f), new Vector2(360f, 44f), 26f, dimBone, TextAlignmentOptions.Left, font);
             uiManager.sensitivitySlider = CreateSlider(settings.transform, "SensitivitySlider", new Vector2(150f, 112f), 0.11f);
             uiManager.volumeSlider = CreateSlider(settings.transform, "VolumeSlider", new Vector2(150f, -8f), 0.85f);
-            CreateButton(settings.transform, "BACK", new Vector2(0f, -180f), bone, font, () => ui.CloseSettings());
+            Button fullscreenButton = CreateButton(settings.transform, "FULLSCREEN  ON", new Vector2(0f, -180f), bone, font, () => ui.ToggleFullscreen());
+            uiManager.fullscreenLabel = fullscreenButton.GetComponentInChildren<TextMeshProUGUI>();
+            CreateButton(settings.transform, "BACK", new Vector2(0f, -260f), dimBone, font, () => ui.CloseSettings());
 
             // Pause.
             GameObject pause = CreatePanel(canvasGo.transform, "PausePanel", new Color(0.01f, 0.012f, 0.012f, 0.82f));
@@ -896,7 +977,9 @@ namespace LastStand.Editor
                 "## Controls\n" +
                 "- WASD move, Shift sprint, C crouch\n" +
                 "- Mouse look, left click fire, right click aim, R reload\n" +
-                "- Esc pause\n\n" +
+                "- F toggle the handheld torch\n" +
+                "- Esc or P pause (on-screen PAUSE hint in the HUD)\n" +
+                "- Settings: FULLSCREEN toggle (saved between runs)\n\n" +
                 "## Swapping in realistic assets\n" +
                 "Select `SYSTEMS/AssetSwapSlots` and drop in your FBX/GLB prefabs, textures and audio.\n" +
                 "Four infected slots are supported: regular, fast/thin, heavy/bulky and female.\n" +

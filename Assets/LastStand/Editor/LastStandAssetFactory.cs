@@ -45,7 +45,11 @@ namespace LastStand.Editor
         public static Material ScarTissue;
         public static Material TornCloth;
         public static Material Blood;
+        public static Material BloodFresh;
+        public static Material Bone;
+        public static Material BloodParticle;
         public static Material Hair;
+        public static Material FlashlightLens;
         public static Material Weapon;
         public static Material Stock;
         public static Material Glove;
@@ -54,6 +58,25 @@ namespace LastStand.Editor
         public static Material Silhouette;
         public static Material LampGlow;
         public static Material Glass;
+
+        // Reference-spec palette: gritty male infected, khaki tee, olive jeans, cyan eye glow.
+        public static Material SpecSkin;
+        public static Material SpecSkinShadow;
+        public static Material SpecSkinHighlight;
+        public static Material SpecDecayA;
+        public static Material SpecDecayB;
+        public static Material SpecEyeGlow;
+        public static Material SpecMouth;
+        public static Material SpecShirt;
+        public static Material SpecShirtShadow;
+        public static Material SpecStainA;
+        public static Material SpecStainB;
+        public static Material SpecJeans;
+        public static Material SpecJeansShadow;
+        public static Material SpecJeansRust;
+        public static Material SpecJeansDirt;
+        public static Material SpecFeet;
+        public static Material SpecFeetDirt;
 
         public static TMP_FontAsset Font;
         public static VolumeProfile VolumeProfile;
@@ -75,6 +98,8 @@ namespace LastStand.Editor
         public static GameObject ZombieBrute;
         public static GameObject ZombieFemale;
         public static GameObject Rifle;
+        public static GameObject Flashlight;
+        public static GameObject BloodBurst;
         public static GameObject HealthPickup;
         public static GameObject AmmoPickup;
         public static GameObject BloodDecal;
@@ -96,6 +121,8 @@ namespace LastStand.Editor
             ZombieBrute = CreateZombiePrefab(ZombieKind.Brute, 1.22f, 1.16f, 1.22f, "Zombie_Heavy");
             ZombieFemale = CreateZombiePrefab(ZombieKind.Female, 0.92f, 1.02f, 0.86f, "Zombie_Female");
             Rifle = CreateRiflePrefab();
+            Flashlight = CreateFlashlightPrefab();
+            BloodBurst = CreateBloodBurstPrefab();
             HealthPickup = CreatePickupPrefab(PickupKind.Health);
             AmmoPickup = CreatePickupPrefab(PickupKind.Ammo);
             AssetDatabase.SaveAssets();
@@ -321,16 +348,49 @@ namespace LastStand.Editor
             SkinBrute.SetFloat("_BumpScale", 0.42f);
             SkinBruised.SetFloat("_BumpScale", 0.45f);
 
-            Blood = CreateLit(Materials + "/M_Blood.mat", new Color(0.12f, 0.012f, 0.01f), 0f, 0.06f, null, null, Vector2.one);
+            Blood = CreateLit(Materials + "/M_Blood.mat", new Color(0.22f, 0.012f, 0.009f), 0f, 0.18f, null, null, Vector2.one);
+            BloodFresh = CreateLit(Materials + "/M_BloodFresh.mat", new Color(0.42f, 0.016f, 0.011f), 0f, 0.36f, null, null, Vector2.one);
+            Bone = CreateLit(Materials + "/M_Bone.mat", new Color(0.5f, 0.46f, 0.36f), 0f, 0.24f, null, null, Vector2.one);
             Hair = CreateLit(Materials + "/M_Hair.mat", new Color(0.09f, 0.075f, 0.065f), 0f, 0.1f, null, null, Vector2.one);
+            FlashlightLens = CreateEmissive(Materials + "/M_FlashlightLens.mat", new Color(0.88f, 0.92f, 1f), 3.2f);
             Weapon = CreateLit(Materials + "/M_Weapon.mat", new Color(0.075f, 0.08f, 0.085f), 0.82f, 0.22f, metalTex, null, new Vector2(2f, 2f));
             Stock = CreateLit(Materials + "/M_Stock.mat", new Color(0.13f, 0.115f, 0.09f), 0.05f, 0.18f, woodTex, null, new Vector2(1f, 1f));
             Glove = CreateLit(Materials + "/M_Glove.mat", new Color(0.1f, 0.105f, 0.095f), 0f, 0.16f, clothTex, null, new Vector2(1f, 1f));
             Glass = CreateLit(Materials + "/M_Glass.mat", new Color(0.035f, 0.055f, 0.06f), 0.2f, 0.7f, null, null, Vector2.one);
             Silhouette = CreateLit(Materials + "/M_Silhouette.mat", new Color(0.018f, 0.022f, 0.02f), 0f, 0.05f, null, null, Vector2.one);
+
+            // Exact colours from the supplied zombie character spec.
+            SpecSkin = CreateLit(Materials + "/M_SpecSkin.mat", Hex("#8A6A52"), 0f, 0.16f, skinTex, skinNormal, new Vector2(1.4f, 1.4f));
+            SpecSkinShadow = CreateLit(Materials + "/M_SpecSkinShadow.mat", Hex("#6B4E3D"), 0f, 0.1f, skinTex, skinNormal, new Vector2(1.5f, 1.5f));
+            SpecSkinHighlight = CreateLit(Materials + "/M_SpecSkinHighlight.mat", Hex("#A98B72"), 0f, 0.22f, skinTex, skinNormal, new Vector2(1.3f, 1.3f));
+            SpecDecayA = CreateLit(Materials + "/M_SpecDecayA.mat", Hex("#7A5B4A"), 0f, 0.12f, skinTex, skinNormal, new Vector2(1.6f, 1.6f));
+            SpecDecayB = CreateLit(Materials + "/M_SpecDecayB.mat", Hex("#9B7E6A"), 0f, 0.14f, skinTex, skinNormal, new Vector2(1.6f, 1.6f));
+            SpecEyeGlow = CreateEmissive(Materials + "/M_SpecEyeGlow.mat", Hex("#5FE0C8"), 2.6f);
+            SpecMouth = CreateLit(Materials + "/M_SpecMouth.mat", Hex("#2A1A16"), 0f, 0.04f, null, null, Vector2.one);
+            SpecShirt = CreateLit(Materials + "/M_SpecShirt.mat", Hex("#8B8556"), 0f, 0.1f, clothTex, null, new Vector2(2f, 2f));
+            SpecShirtShadow = CreateLit(Materials + "/M_SpecShirtShadow.mat", Hex("#6E6A45"), 0f, 0.07f, clothTex, null, new Vector2(2f, 2f));
+            SpecStainA = CreateLit(Materials + "/M_SpecStainA.mat", Hex("#3B2F22"), 0f, 0.06f, null, null, Vector2.one);
+            SpecStainB = CreateLit(Materials + "/M_SpecStainB.mat", Hex("#2A211A"), 0f, 0.05f, null, null, Vector2.one);
+            SpecJeans = CreateLit(Materials + "/M_SpecJeans.mat", Hex("#6F7452"), 0f, 0.12f, clothTex, null, new Vector2(2.2f, 2.2f));
+            SpecJeansShadow = CreateLit(Materials + "/M_SpecJeansShadow.mat", Hex("#565B3F"), 0f, 0.08f, clothTex, null, new Vector2(2.2f, 2.2f));
+            SpecJeansRust = CreateLit(Materials + "/M_SpecJeansRust.mat", Hex("#8A6B45"), 0f, 0.13f, clothTex, null, new Vector2(2f, 2f));
+            SpecJeansDirt = CreateLit(Materials + "/M_SpecJeansDirt.mat", Hex("#A07A45"), 0f, 0.15f, clothTex, null, new Vector2(2f, 2f));
+            SpecFeet = CreateLit(Materials + "/M_SpecFeet.mat", Hex("#7A5A47"), 0f, 0.16f, skinTex, skinNormal, new Vector2(1.8f, 1.8f));
+            SpecFeetDirt = CreateLit(Materials + "/M_SpecFeetDirt.mat", Hex("#5A4333"), 0f, 0.09f, skinTex, skinNormal, new Vector2(1.8f, 1.8f));
+            SpecSkin.SetFloat("_BumpScale", 0.4f);
+            SpecSkinShadow.SetFloat("_BumpScale", 0.48f);
+            SpecFeet.SetFloat("_BumpScale", 0.45f);
+
             LampGlow = CreateEmissive(Materials + "/M_LampGlow.mat", new Color(0.85f, 0.68f, 0.4f), 2.4f);
             Muzzle = CreateParticlesMaterial(Materials + "/M_MuzzleFlash.mat", new Color(1f, 0.58f, 0.18f, 0.95f));
             Dust = CreateParticlesMaterial(Materials + "/M_Dust.mat", new Color(0.55f, 0.56f, 0.5f, 0.12f));
+            BloodParticle = CreateParticlesMaterial(Materials + "/M_BloodParticles.mat", new Color(0.52f, 0.018f, 0.012f, 0.92f));
+        }
+
+        static Color Hex(string value)
+        {
+            ColorUtility.TryParseHtmlString(value, out Color color);
+            return color;
         }
 
         static Material CreateLit(string path, Color color, float metallic, float smoothness, Texture2D albedo, Texture2D normal, Vector2 tiling)
@@ -373,11 +433,17 @@ namespace LastStand.Editor
         {
             Delete(path);
             Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
             Material material = new Material(shader);
             material.name = Path.GetFileNameWithoutExtension(path);
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
             if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+            if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+            if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+            if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             material.renderQueue = 3000;
             AssetDatabase.CreateAsset(material, path);
             return material;
@@ -416,14 +482,14 @@ namespace LastStand.Editor
 
             Vignette vignette = profile.Add<Vignette>(true);
             vignette.color.Override(new Color(0.012f, 0.015f, 0.013f));
-            vignette.intensity.Override(0.42f);
+            vignette.intensity.Override(0.34f);
             vignette.smoothness.Override(0.62f);
 
             ColorAdjustments color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(-0.35f);
-            color.contrast.Override(18f);
-            color.saturation.Override(-28f);
-            color.colorFilter.Override(new Color(0.86f, 0.91f, 0.88f));
+            color.postExposure.Override(0.22f);
+            color.contrast.Override(10f);
+            color.saturation.Override(-16f);
+            color.colorFilter.Override(new Color(0.9f, 0.93f, 0.9f));
 
             FilmGrain grain = profile.Add<FilmGrain>(true);
             grain.type.Override(FilmGrainLookup.Thin1);
@@ -783,6 +849,7 @@ namespace LastStand.Editor
             bool female = kind == ZombieKind.Female;
             bool brute = kind == ZombieKind.Brute;
             bool runner = kind == ZombieKind.Runner;
+            bool spec = kind == ZombieKind.Shambler;
 
             GameObject root = new GameObject(prefabName);
             NavMeshAgent agent = root.AddComponent<NavMeshAgent>();
@@ -802,10 +869,12 @@ namespace LastStand.Editor
             GameObject visualRoot = new GameObject("VisualRoot");
             visualRoot.transform.SetParent(root.transform, false);
             visualRoot.transform.localScale = new Vector3(width, height, depth);
-            visualRoot.transform.localRotation = Quaternion.Euler(8f, 0f, female ? -2f : (brute ? 1f : 2f));
+            visualRoot.transform.localRotation = Quaternion.Euler(spec ? 18f : 8f, 0f, female ? -2f : (brute ? 1f : 2f));
 
-            Material skinMat = brute ? SkinBrute : (runner ? SkinBruised : Skin);
-            Material clothMat = brute ? ClothOlive : (female ? ClothFemale : Cloth);
+            Material skinMat = spec ? SpecSkin : (brute ? SkinBrute : (runner ? SkinBruised : Skin));
+            Material clothMat = spec ? SpecShirt : (brute ? ClothOlive : (female ? ClothFemale : Cloth));
+            Material pantsMat = spec ? SpecJeans : clothMat;
+            Material eyeMat = spec ? SpecEyeGlow : EyeCloud;
 
             Mesh torsoMesh = CreateOrganicMesh(prefabName + "_Torso", seed + 1f, 0.2f);
             Mesh pelvisMesh = CreateOrganicMesh(prefabName + "_Pelvis", seed + 1.4f, 0.16f);
@@ -827,15 +896,27 @@ namespace LastStand.Editor
             Transform torso = torsoObject.transform;
 
             CreateOrganic(visualRoot.transform, "Pelvis", pelvisMesh,
-                new Vector3(0f, 0.84f, 0f), new Vector3(0.2f, 0.16f, 0.15f), clothMat, false);
+                new Vector3(0f, 0.84f, 0f), new Vector3(0.2f, 0.16f, 0.15f), pantsMat, false);
             CreateOrganic(torso, "Neck", neckMesh,
                 new Vector3(0f, 0.5f, 0.02f), new Vector3(0.072f, 0.11f, 0.072f), skinMat, false);
 
             CreatePrimitive(torso, "RibGore", PrimitiveType.Sphere, new Vector3(0.02f, 0.03f, 0.155f),
-                new Vector3(0.15f, 0.12f, 0.035f), Blood, false);
+                new Vector3(0.16f, 0.13f, 0.04f), BloodFresh, false);
+            for (int rib = 0; rib < 3; rib++)
+                CreateTornStrip(torso, "ExposedRib_" + rib, new Vector3(-0.055f + rib * 0.055f, 0.03f - rib * 0.012f, 0.179f),
+                    new Vector3(0.012f, 0.09f, 0.008f), new Vector3(0f, 0f, -12f + rib * 12f), Bone);
             CreateTornStrip(torso, "ChestTear", new Vector3(-0.09f, 0.12f, 0.155f), new Vector3(0.045f, 0.22f, 0.012f), new Vector3(0f, 0f, -14f), ScarTissue);
             CreateTornStrip(torso, "BellyTear", new Vector3(0.08f, -0.16f, 0.15f), new Vector3(0.06f, 0.15f, 0.012f), new Vector3(0f, 0f, 22f), ScarTissue);
-            CreateTornStrip(torso, "ShirtHem", new Vector3(0f, -0.34f, 0.14f), new Vector3(0.36f, 0.07f, 0.02f), new Vector3(0f, 0f, -3f), TornCloth);
+            CreateTornStrip(torso, "BloodDrip_Chest", new Vector3(0.03f, -0.06f, 0.171f), new Vector3(0.032f, 0.24f, 0.006f), new Vector3(0f, 0f, -6f), BloodFresh);
+            CreateTornStrip(torso, "BloodDrip_Side", new Vector3(-0.13f, -0.08f, 0.155f), new Vector3(0.02f, 0.18f, 0.006f), new Vector3(0f, 0f, 11f), Blood);
+            CreateTornStrip(torso, "ShirtHem", new Vector3(0f, -0.34f, 0.14f), new Vector3(0.36f, 0.07f, 0.02f), new Vector3(0f, 0f, -3f), spec ? SpecShirtShadow : TornCloth);
+            if (spec)
+            {
+                CreateOrganic(torso, "ChestStain", torsoMesh, new Vector3(-0.07f, 0.1f, 0.152f), new Vector3(0.095f, 0.12f, 0.008f), SpecStainA, false);
+                CreateOrganic(torso, "ShoulderStain", torsoMesh, new Vector3(0.16f, 0.25f, 0.1f), new Vector3(0.07f, 0.06f, 0.008f), SpecStainB, false);
+                CreateTornStrip(torso, "CollarTear", new Vector3(-0.05f, 0.35f, 0.13f), new Vector3(0.07f, 0.03f, 0.012f), new Vector3(0f, 0f, 18f), SpecStainA);
+                CreateTornStrip(torso, "SleeveTear", new Vector3(-0.22f, 0.24f, 0.06f), new Vector3(0.04f, 0.1f, 0.012f), new Vector3(0f, 0f, -12f), SpecShirtShadow);
+            }
             if (brute)
             {
                 CreateOrganic(torso, "ShoulderMass_L", upperArmMeshL, new Vector3(-0.25f, 0.27f, 0f), new Vector3(0.13f, 0.11f, 0.13f), skinMat, false);
@@ -846,20 +927,45 @@ namespace LastStand.Editor
                 new Vector3(0f, 0.75f, 0.035f),
                 female ? new Vector3(0.15f, 0.19f, 0.15f) : new Vector3(0.165f, 0.205f, 0.16f),
                 skinMat, true);
+            if (spec) head.transform.localRotation = Quaternion.Euler(10f, -5f, -24f);
 
             CreatePrimitive(head.transform, "EyeSocket_L", PrimitiveType.Sphere, new Vector3(-0.065f, 0.035f, 0.132f), new Vector3(0.052f, 0.033f, 0.016f), EyeSocket, false);
             CreatePrimitive(head.transform, "EyeSocket_R", PrimitiveType.Sphere, new Vector3(0.065f, 0.035f, 0.132f), new Vector3(0.052f, 0.033f, 0.016f), EyeSocket, false);
-            CreatePrimitive(head.transform, "CloudedEye_L", PrimitiveType.Sphere, new Vector3(-0.065f, 0.032f, 0.145f), new Vector3(0.024f, 0.024f, 0.01f), EyeCloud, false);
-            CreatePrimitive(head.transform, "CloudedEye_R", PrimitiveType.Sphere, new Vector3(0.065f, 0.032f, 0.145f), new Vector3(0.024f, 0.024f, 0.01f), EyeCloud, false);
+            CreatePrimitive(head.transform, "CloudedEye_L", PrimitiveType.Sphere, new Vector3(-0.065f, 0.032f, 0.145f), spec ? new Vector3(0.03f, 0.026f, 0.012f) : new Vector3(0.024f, 0.024f, 0.01f), eyeMat, false);
+            CreatePrimitive(head.transform, "CloudedEye_R", PrimitiveType.Sphere, new Vector3(0.065f, 0.032f, 0.145f), spec ? new Vector3(0.03f, 0.026f, 0.012f) : new Vector3(0.024f, 0.024f, 0.01f), eyeMat, false);
             CreateTornStrip(head.transform, "Brow_L", new Vector3(-0.065f, 0.072f, 0.138f), new Vector3(0.07f, 0.012f, 0.012f), new Vector3(0f, 0f, -8f), SkinBruised);
             CreateTornStrip(head.transform, "Brow_R", new Vector3(0.065f, 0.07f, 0.138f), new Vector3(0.07f, 0.012f, 0.012f), new Vector3(0f, 0f, 7f), SkinBruised);
             CreateOrganic(head.transform, "Nose", headMesh, new Vector3(0f, -0.012f, 0.15f), new Vector3(0.032f, 0.055f, 0.042f), skinMat, false);
-            CreateTornStrip(head.transform, "Mouth", new Vector3(0f, -0.105f, 0.142f), new Vector3(0.085f, 0.012f, 0.01f), Vector3.zero, EyeSocket);
+            CreateTornStrip(head.transform, "Mouth", new Vector3(0f, -0.105f, 0.142f), spec ? new Vector3(0.095f, 0.05f, 0.012f) : new Vector3(0.085f, 0.012f, 0.01f), Vector3.zero, spec ? SpecMouth : EyeSocket);
+            CreateOrganic(head.transform, "MouthGore", headMesh, new Vector3(0f, -0.125f, 0.153f), new Vector3(0.072f, 0.026f, 0.012f), BloodFresh, false);
+            for (int tooth = -2; tooth <= 2; tooth++)
+                CreatePrimitive(head.transform, "Tooth_" + tooth, PrimitiveType.Cube, new Vector3(tooth * 0.016f, -0.105f, 0.151f),
+                    new Vector3(0.011f, 0.013f, 0.008f), Bone, false);
+            CreateTornStrip(head.transform, "EyeBleed_L", new Vector3(-0.066f, -0.014f, 0.153f), new Vector3(0.016f, 0.075f, 0.006f), new Vector3(0f, 0f, -12f), BloodFresh);
+            CreateTornStrip(head.transform, "EyeBleed_R", new Vector3(0.066f, -0.008f, 0.153f), new Vector3(0.013f, 0.06f, 0.006f), new Vector3(0f, 0f, 9f), Blood);
             CreateOrganic(head.transform, "CheekWound", headMesh, new Vector3(0.095f, -0.04f, 0.128f), new Vector3(0.042f, 0.028f, 0.012f), ScarTissue, false);
+            CreateOrganic(head.transform, "CheekBlood", headMesh, new Vector3(0.099f, -0.072f, 0.14f), new Vector3(0.032f, 0.04f, 0.008f), BloodFresh, false);
             CreateTornStrip(head.transform, "Scar", new Vector3(-0.01f, -0.055f, 0.151f), new Vector3(0.012f, 0.11f, 0.008f), new Vector3(0f, 0f, 24f), ScarTissue);
             CreateTornStrip(head.transform, "Vein", new Vector3(-0.115f, -0.015f, 0.112f), new Vector3(0.008f, 0.1f, 0.008f), new Vector3(0f, 0f, -18f), ScarTissue);
+            if (spec)
+            {
+                CreateOrganic(head.transform, "ScalpPeel_L", headMesh, new Vector3(-0.08f, 0.13f, 0.07f), new Vector3(0.052f, 0.038f, 0.01f), SpecDecayA, false);
+                CreateOrganic(head.transform, "ScalpPeel_R", headMesh, new Vector3(0.075f, 0.145f, 0.055f), new Vector3(0.045f, 0.03f, 0.01f), SpecDecayB, false);
+                CreateOrganic(head.transform, "HollowCheek_L", headMesh, new Vector3(-0.1f, -0.055f, 0.115f), new Vector3(0.045f, 0.05f, 0.01f), SpecSkinShadow, false);
+                CreateOrganic(head.transform, "TornEar", headMesh, new Vector3(-0.16f, -0.01f, 0.02f), new Vector3(0.028f, 0.052f, 0.018f), SpecDecayA, false);
+                CreateTornStrip(head.transform, "ScalpSplit", new Vector3(0.02f, 0.16f, 0.09f), new Vector3(0.012f, 0.1f, 0.008f), new Vector3(0f, 0f, -28f), ScarTissue);
+            }
+            if (runner)
+            {
+                for (int claw = 0; claw < 3; claw++)
+                    CreateTornStrip(head.transform, "ClawMark_" + claw, new Vector3(-0.06f + claw * 0.055f, 0.09f - claw * 0.012f, 0.148f),
+                        new Vector3(0.012f, 0.095f, 0.006f), new Vector3(0f, 0f, 18f - claw * 16f), BloodFresh);
+            }
             if (brute)
+            {
                 CreateTornStrip(head.transform, "ScalpScar", new Vector3(0.02f, 0.13f, 0.11f), new Vector3(0.012f, 0.12f, 0.008f), new Vector3(0f, 0f, 38f), ScarTissue);
+                CreateOrganic(head.transform, "ScalpGore", headMesh, new Vector3(-0.03f, 0.145f, 0.1f), new Vector3(0.07f, 0.025f, 0.012f), Blood, false);
+            }
 
             if (female)
             {
@@ -871,7 +977,7 @@ namespace LastStand.Editor
                 strandR.transform.localRotation = Quaternion.Euler(0f, 0f, 11f);
                 CreateOrganic(head.transform, "HairBack", headMesh, new Vector3(0f, -0.09f, -0.12f), new Vector3(0.12f, 0.2f, 0.05f), Hair, false);
             }
-            else if (!brute)
+            else if (!brute && !spec)
             {
                 GameObject hairCap = CreateOrganic(head.transform, "MattedHair", headMesh, new Vector3(0f, 0.1f, -0.025f), new Vector3(runner ? 0.155f : 0.17f, 0.11f, 0.16f), Hair, false);
                 hairCap.transform.localRotation = Quaternion.Euler(0f, 0f, female ? -4f : 3f);
@@ -887,6 +993,17 @@ namespace LastStand.Editor
             Transform forearmL = CreateLimb(upperArmL, "Forearm_L", forearmMeshL, new Vector3(0f, -0.44f, 0f), 0.4f, forearmRadius, skinMat);
             Transform forearmR = CreateLimb(upperArmR, "Forearm_R", forearmMeshR, new Vector3(0f, -0.44f, 0f), 0.4f, forearmRadius, skinMat);
 
+            CreateOrganic(upperArmL, "ArmWound_L", upperArmMeshL, new Vector3(0f, -0.2f, 0.08f), new Vector3(0.05f, 0.075f, 0.016f), BloodFresh, false);
+            CreateOrganic(upperArmR, "ArmWound_R", upperArmMeshR, new Vector3(0f, -0.2f, 0.08f), new Vector3(0.045f, 0.065f, 0.015f), Blood, false);
+            CreateTornStrip(forearmL, "ForearmBlood_L", new Vector3(0f, -0.18f, 0.07f), new Vector3(0.04f, 0.16f, 0.01f), new Vector3(0f, 0f, -8f), BloodFresh);
+            CreateTornStrip(forearmR, "ForearmBlood_R", new Vector3(0f, -0.18f, 0.07f), new Vector3(0.035f, 0.14f, 0.01f), new Vector3(0f, 0f, 7f), Blood);
+            if (spec)
+            {
+                CreateTornStrip(forearmL, "Tendon_L", new Vector3(-0.03f, -0.2f, 0.072f), new Vector3(0.01f, 0.22f, 0.008f), new Vector3(0f, 0f, -6f), SpecSkinHighlight);
+                CreateTornStrip(forearmR, "Tendon_R", new Vector3(0.03f, -0.2f, 0.072f), new Vector3(0.009f, 0.2f, 0.008f), new Vector3(0f, 0f, 8f), SpecDecayB);
+                CreateTornStrip(upperArmL, "Veins_L", new Vector3(-0.04f, -0.16f, 0.075f), new Vector3(0.008f, 0.18f, 0.008f), new Vector3(0f, 0f, 14f), SpecSkinShadow);
+            }
+
             GameObject handLeft = CreateOrganic(forearmL, "DamagedHand_L", handMeshL, new Vector3(0f, -0.4f, 0.015f), new Vector3(0.065f, 0.085f, 0.045f), skinMat, false);
             GameObject handRight = CreateOrganic(forearmR, "DamagedHand_R", handMeshR, new Vector3(0f, -0.4f, 0.015f), new Vector3(0.065f, 0.085f, 0.045f), skinMat, false);
             for (int i = 0; i < 4; i++)
@@ -897,21 +1014,48 @@ namespace LastStand.Editor
             }
             CreateFinger(handLeft.transform, "Thumb_L", new Vector3(-0.06f, -0.02f, 0.025f), new Vector3(16f, 0f, 54f), 0.06f, 0.014f, skinMat);
             CreateFinger(handRight.transform, "Thumb_R", new Vector3(0.06f, -0.02f, 0.025f), new Vector3(16f, 0f, -54f), 0.06f, 0.014f, skinMat);
-            CreateOrganic(handLeft.transform, "FingertipGore_L", handMeshL, new Vector3(0f, -0.105f, 0.02f), new Vector3(0.045f, 0.018f, 0.02f), Blood, false);
-            CreateOrganic(handRight.transform, "FingertipGore_R", handMeshR, new Vector3(0f, -0.105f, 0.02f), new Vector3(0.045f, 0.018f, 0.02f), Blood, false);
+            CreateOrganic(handLeft.transform, "FingertipGore_L", handMeshL, new Vector3(0f, -0.105f, 0.02f), new Vector3(0.045f, 0.018f, 0.02f), BloodFresh, false);
+            CreateOrganic(handRight.transform, "FingertipGore_R", handMeshR, new Vector3(0f, -0.105f, 0.02f), new Vector3(0.045f, 0.018f, 0.02f), BloodFresh, false);
 
             float legRadius = brute ? 0.105f : (runner ? 0.075f : 0.088f);
-            Transform thighL = CreateLimb(visualRoot.transform, "Thigh_L", thighMeshL, new Vector3(-0.115f, 0.82f, 0f), 0.46f, legRadius, clothMat);
-            Transform thighR = CreateLimb(visualRoot.transform, "Thigh_R", thighMeshR, new Vector3(0.115f, 0.82f, 0f), 0.46f, legRadius, clothMat);
-            Transform shinL = CreateLimb(thighL, "Shin_L", shinMeshL, new Vector3(0f, -0.46f, 0f), 0.42f, legRadius * 0.78f, clothMat);
-            Transform shinR = CreateLimb(thighR, "Shin_R", shinMeshR, new Vector3(0f, -0.46f, 0f), 0.42f, legRadius * 0.78f, clothMat);
+            Transform thighL = CreateLimb(visualRoot.transform, "Thigh_L", thighMeshL, new Vector3(-0.115f, 0.82f, 0f), 0.46f, legRadius, pantsMat);
+            Transform thighR = CreateLimb(visualRoot.transform, "Thigh_R", thighMeshR, new Vector3(0.115f, 0.82f, 0f), 0.46f, legRadius, pantsMat);
+            Transform shinL = CreateLimb(thighL, "Shin_L", shinMeshL, new Vector3(0f, -0.46f, 0f), 0.42f, legRadius * 0.78f, pantsMat);
+            Transform shinR = CreateLimb(thighR, "Shin_R", shinMeshR, new Vector3(0f, -0.46f, 0f), 0.42f, legRadius * 0.78f, pantsMat);
 
-            GameObject shoeL = CreatePrimitive(shinL, "Shoe_L", PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.035f), new Vector3(0.13f, 0.065f, 0.2f), Glove, false);
-            shoeL.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
-            GameObject shoeR = CreatePrimitive(shinR, "Shoe_R", PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.035f), new Vector3(0.13f, 0.065f, 0.2f), Glove, false);
-            shoeR.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
-            CreateTornStrip(visualRoot.transform, "TornTrouser_L", new Vector3(-0.115f, 0.46f, 0.115f), new Vector3(0.13f, 0.1f, 0.015f), new Vector3(0f, 0f, 8f), TornCloth);
-            CreateTornStrip(visualRoot.transform, "TornTrouser_R", new Vector3(0.115f, 0.5f, 0.115f), new Vector3(0.12f, 0.08f, 0.015f), new Vector3(0f, 0f, -11f), TornCloth);
+            if (spec)
+            {
+                GameObject footL = CreateOrganic(shinL, "BareFoot_L", handMeshL, new Vector3(0f, -0.45f, 0.075f), new Vector3(0.085f, 0.045f, 0.16f), SpecFeet, false);
+                GameObject footR = CreateOrganic(shinR, "BareFoot_R", handMeshR, new Vector3(0f, -0.45f, 0.075f), new Vector3(0.085f, 0.045f, 0.16f), SpecFeet, false);
+                footL.transform.localRotation = Quaternion.Euler(-8f, 0f, -4f);
+                footR.transform.localRotation = Quaternion.Euler(-8f, 0f, 6f);
+                CreateOrganic(footL.transform, "FootDirt_L", handMeshL, new Vector3(0f, -0.02f, 0.05f), new Vector3(0.06f, 0.02f, 0.09f), SpecFeetDirt, false);
+                CreateOrganic(footR.transform, "FootDirt_R", handMeshR, new Vector3(0f, -0.02f, 0.05f), new Vector3(0.055f, 0.02f, 0.085f), SpecFeetDirt, false);
+                for (int toe = 0; toe < 4; toe++)
+                {
+                    float tx = (toe - 1.5f) * 0.027f;
+                    CreateFinger(footL.transform, "Toe_L_" + toe, new Vector3(tx, -0.01f, 0.14f), new Vector3(90f, 0f, 0f), 0.045f, 0.012f, SpecFeet);
+                    CreateFinger(footR.transform, "Toe_R_" + toe, new Vector3(tx, -0.01f, 0.14f), new Vector3(90f, 0f, 0f), 0.045f, 0.012f, SpecFeet);
+                }
+            }
+            else
+            {
+                GameObject shoeL = CreatePrimitive(shinL, "Shoe_L", PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.035f), new Vector3(0.13f, 0.065f, 0.2f), Glove, false);
+                shoeL.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+                GameObject shoeR = CreatePrimitive(shinR, "Shoe_R", PrimitiveType.Cube, new Vector3(0f, -0.42f, 0.035f), new Vector3(0.13f, 0.065f, 0.2f), Glove, false);
+                shoeR.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            }
+            CreateTornStrip(visualRoot.transform, "TornTrouser_L", new Vector3(-0.115f, 0.46f, 0.115f), new Vector3(0.13f, 0.1f, 0.015f), new Vector3(0f, 0f, 8f), spec ? SpecJeansShadow : TornCloth);
+            CreateTornStrip(visualRoot.transform, "TornTrouser_R", new Vector3(0.115f, 0.5f, 0.115f), new Vector3(0.12f, 0.08f, 0.015f), new Vector3(0f, 0f, -11f), spec ? SpecJeansShadow : TornCloth);
+            if (spec)
+            {
+                CreateOrganic(thighL, "ThighRust_L", thighMeshL, new Vector3(0f, -0.12f, 0.085f), new Vector3(0.07f, 0.09f, 0.01f), SpecJeansRust, false);
+                CreateOrganic(thighR, "ThighDirt_R", thighMeshR, new Vector3(0f, -0.18f, 0.085f), new Vector3(0.065f, 0.085f, 0.01f), SpecJeansDirt, false);
+                CreateTornStrip(shinL, "HemStain_L", new Vector3(0f, -0.34f, 0.075f), new Vector3(0.12f, 0.06f, 0.01f), new Vector3(0f, 0f, -5f), SpecJeansDirt);
+                CreateTornStrip(shinR, "HemStain_R", new Vector3(0f, -0.34f, 0.075f), new Vector3(0.11f, 0.06f, 0.01f), new Vector3(0f, 0f, 7f), SpecJeansRust);
+            }
+            CreateOrganic(shinL, "KneeGore_L", shinMeshL, new Vector3(0f, -0.12f, 0.08f), new Vector3(0.055f, 0.045f, 0.016f), Blood, false);
+            CreateOrganic(shinR, "KneeGore_R", shinMeshR, new Vector3(0f, -0.1f, 0.08f), new Vector3(0.045f, 0.04f, 0.014f), BloodFresh, false);
 
             Zombie zombie = root.AddComponent<Zombie>();
             zombie.kind = kind;
@@ -925,6 +1069,7 @@ namespace LastStand.Editor
             zombie.thighL = thighL;
             zombie.thighR = thighR;
             zombie.proceduralMotion = true;
+            zombie.referencePose = spec;
 
             PrefabUtility.SaveAsPrefabAsset(root, path);
             UnityEngine.Object.DestroyImmediate(root);
@@ -1012,6 +1157,90 @@ namespace LastStand.Editor
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }
 
+        static GameObject CreateFlashlightPrefab()
+        {
+            string path = Prefabs + "/Flashlight_Viewmodel.prefab";
+            Delete(path);
+
+            GameObject root = new GameObject("Flashlight_Viewmodel");
+            GameObject visual = new GameObject("Visual");
+            visual.transform.SetParent(root.transform, false);
+            visual.transform.localRotation = Quaternion.Euler(6f, -7f, -5f);
+
+            CreatePrimitive(visual.transform, "Body", PrimitiveType.Cylinder, new Vector3(0f, 0f, 0f),
+                new Vector3(0.042f, 0.19f, 0.042f), Weapon, false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreatePrimitive(visual.transform, "Head", PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.19f),
+                new Vector3(0.072f, 0.075f, 0.072f), Weapon, false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            CreatePrimitive(visual.transform, "Reflector", PrimitiveType.Sphere, new Vector3(0f, 0f, 0.222f),
+                new Vector3(0.052f, 0.012f, 0.052f), Metal, false);
+            CreatePrimitive(visual.transform, "Lens", PrimitiveType.Sphere, new Vector3(0f, 0f, 0.232f),
+                new Vector3(0.046f, 0.01f, 0.046f), FlashlightLens, false);
+            CreatePrimitive(visual.transform, "Grip", PrimitiveType.Cube, new Vector3(0f, -0.1f, -0.025f),
+                new Vector3(0.07f, 0.16f, 0.085f), Stock, false).transform.localRotation = Quaternion.Euler(0f, 0f, 8f);
+            CreatePrimitive(visual.transform, "HoldingHand", PrimitiveType.Capsule, new Vector3(0.012f, -0.145f, -0.025f),
+                new Vector3(0.1f, 0.16f, 0.1f), Glove, false).transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
+            CreatePrimitive(visual.transform, "Sleeve", PrimitiveType.Capsule, new Vector3(0.06f, -0.32f, -0.1f),
+                new Vector3(0.12f, 0.24f, 0.12f), ClothOlive, false).transform.localRotation = Quaternion.Euler(-22f, 0f, -26f);
+
+            GameObject beamGo = new GameObject("HandFlashlight");
+            beamGo.transform.SetParent(root.transform, false);
+            beamGo.transform.localPosition = new Vector3(0f, 0f, 0.22f);
+            Light beam = beamGo.AddComponent<Light>();
+            beam.type = LightType.Spot;
+            beam.color = new Color(0.96f, 0.93f, 0.8f);
+            beam.intensity = 15f;
+            beam.range = 30f;
+            beam.spotAngle = 54f;
+            beam.innerSpotAngle = 26f;
+            beam.shadows = LightShadows.Soft;
+            beam.shadowStrength = 0.72f;
+            beam.shadowBias = 0.035f;
+            beam.shadowNearPlane = 0.12f;
+            beam.renderMode = LightRenderMode.ForcePixel;
+            beam.enabled = true;
+
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        static GameObject CreateBloodBurstPrefab()
+        {
+            string path = Prefabs + "/BloodBurst.prefab";
+            Delete(path);
+
+            GameObject root = new GameObject("BloodBurst");
+            ParticleSystem particles = root.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = particles.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.065f);
+            main.startColor = new Color(0.55f, 0.02f, 0.012f, 0.92f);
+            main.gravityModifier = 1.6f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 180;
+
+            ParticleSystem.EmissionModule emission = particles.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(Array.Empty<ParticleSystem.Burst>());
+
+            ParticleSystem.ShapeModule shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 38f;
+            shape.radius = 0.015f;
+            shape.length = 0.04f;
+
+            ParticleSystemRenderer renderer = particles.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = BloodParticle;
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
         static GameObject CreatePickupPrefab(PickupKind kind)
         {
             string name = kind == PickupKind.Health ? "Pickup_Medkit" : "Pickup_Ammo";
@@ -1060,11 +1289,21 @@ namespace LastStand.Editor
         {
             string path = Prefabs + "/BloodDecal.prefab";
             Delete(path);
-            GameObject root = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            root.name = "BloodDecal";
-            root.GetComponent<Renderer>().sharedMaterial = Blood;
-            Collider collider = root.GetComponent<Collider>();
-            if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
+
+            GameObject root = new GameObject("BloodDecal");
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject layer = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                layer.name = "PoolLayer_" + i;
+                layer.transform.SetParent(root.transform, false);
+                layer.transform.localPosition = new Vector3((i - 1) * 0.07f, 0f, 0.003f * i);
+                layer.transform.localRotation = Quaternion.Euler(0f, 0f, -31f + i * 34f);
+                layer.transform.localScale = new Vector3(1f - i * 0.17f, 0.68f + i * 0.11f, 1f);
+                layer.GetComponent<Renderer>().sharedMaterial = i == 1 ? BloodFresh : Blood;
+                Collider collider = layer.GetComponent<Collider>();
+                if (collider != null) UnityEngine.Object.DestroyImmediate(collider);
+            }
+
             PrefabUtility.SaveAsPrefabAsset(root, path);
             UnityEngine.Object.DestroyImmediate(root);
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);

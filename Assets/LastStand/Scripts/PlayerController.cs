@@ -14,14 +14,21 @@ namespace LastStand
         public AudioManager audioManager;
         public Transform weaponAnchor;
 
+        [Header("Handheld torch")]
+        public Light flashlight;
+        public Transform flashlightRoot;
+        public bool flashlightOn = true;
+
         [Header("Movement")]
         public float walkSpeed = 3.4f;
         public float sprintSpeed = 5.6f;
         public float crouchSpeed = 1.8f;
         public float acceleration = 14f;
         public float gravity = -22f;
-        public float standHeight = 1.75f;
-        public float crouchHeight = 1.05f;
+        public float standHeight = 1.9f;
+        public float crouchHeight = 1.15f;
+        public float standEyeHeight = 1.78f;
+        public float crouchEyeHeight = 1.08f;
 
         [Header("Look")]
         public float mouseSensitivity = 0.11f;
@@ -42,6 +49,9 @@ namespace LastStand
         Quaternion spawnRotation;
         bool crouched;
         float stepTimer;
+        Vector3 flashlightBasePosition;
+        Quaternion flashlightBaseRotation;
+        Vector3 cameraBasePosition;
 
         public bool IsAlive => health > 0;
         public int Health => health;
@@ -61,10 +71,20 @@ namespace LastStand
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            if (flashlightRoot != null)
+            {
+                flashlightBasePosition = flashlightRoot.localPosition;
+                flashlightBaseRotation = flashlightRoot.localRotation;
+            }
+            if (fpsCamera != null)
+                cameraBasePosition = fpsCamera.transform.localPosition;
+            if (hud != null) hud.SetTorch(flashlightOn);
         }
 
         void Update()
         {
+            UpdateFlashlight();
+
             if (gameManager == null || gameManager.State != GameState.Playing || !IsAlive)
             {
                 IsMoving = false;
@@ -75,6 +95,22 @@ namespace LastStand
             ReadLook();
             Move();
             UpdateCameraEffects();
+        }
+
+        void UpdateFlashlight()
+        {
+            bool activeGameplay = gameManager != null && gameManager.State == GameState.Playing && IsAlive;
+            if (activeGameplay && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+            {
+                flashlightOn = !flashlightOn;
+                if (hud != null) hud.SetTorch(flashlightOn);
+            }
+
+            bool active = activeGameplay && flashlightOn;
+            if (flashlightRoot != null && flashlightRoot.gameObject.activeSelf != active)
+                flashlightRoot.gameObject.SetActive(active);
+            if (flashlight != null && flashlight.enabled != active)
+                flashlight.enabled = active;
         }
 
         void ReadLook()
@@ -138,11 +174,10 @@ namespace LastStand
 
             crouched = value;
             float targetHeight = crouched ? crouchHeight : standHeight;
-            float delta = targetHeight - controller.height;
             controller.height = targetHeight;
             controller.center = new Vector3(0f, targetHeight * 0.5f, 0f);
-            if (delta < 0f)
-                transform.position += Vector3.up * delta;
+            // Keep the capsule's feet on the floor. Lowering the transform here would
+            // push the player underground because the centre is already height * 0.5f.
         }
 
         void UpdateCameraEffects()
@@ -155,9 +190,9 @@ namespace LastStand
             float bobY = Mathf.Sin(bobTime * 2f) * bobAmount;
             float bobX = Mathf.Cos(bobTime) * bobAmount * 0.65f;
 
-            Vector3 local = fpsCamera.transform.localPosition;
-            local.x = Mathf.Lerp(local.x, bobX, 12f * Time.deltaTime);
-            local.y = Mathf.Lerp(local.y, bobY, 12f * Time.deltaTime);
+            float targetEyeY = crouched ? crouchEyeHeight : standEyeHeight;
+            Vector3 target = new Vector3(cameraBasePosition.x + bobX, targetEyeY + bobY, cameraBasePosition.z);
+            Vector3 local = Vector3.Lerp(fpsCamera.transform.localPosition, target, 12f * Time.deltaTime);
 
             if (shakeTime > 0f)
             {
@@ -166,6 +201,14 @@ namespace LastStand
             }
 
             fpsCamera.transform.localPosition = local;
+
+            if (flashlightRoot != null)
+            {
+                float swayX = Mathf.Sin(bobTime) * (IsMoving ? 0.008f : 0.002f);
+                float swayY = Mathf.Cos(bobTime * 1.3f) * (IsMoving ? 0.006f : 0.0015f);
+                flashlightRoot.localPosition = flashlightBasePosition + new Vector3(swayX, swayY, 0f);
+                flashlightRoot.localRotation = flashlightBaseRotation * Quaternion.Euler(-pitch * 0.04f, swayX * 9f, swayY * 7f);
+            }
         }
 
         public void TakeDamage(int amount, Vector3 source)
@@ -206,9 +249,11 @@ namespace LastStand
             controller.center = new Vector3(0f, standHeight * 0.5f, 0f);
             shakeTime = 0f;
             bobTime = 0f;
+            flashlightOn = true;
+            if (hud != null) hud.SetTorch(flashlightOn);
             if (fpsCamera != null)
             {
-                fpsCamera.transform.localPosition = Vector3.zero;
+                fpsCamera.transform.localPosition = cameraBasePosition;
                 fpsCamera.transform.localRotation = Quaternion.identity;
             }
             if (hud != null) hud.SetHealth(health, maxHealth);

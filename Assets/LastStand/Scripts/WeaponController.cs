@@ -21,6 +21,7 @@ namespace LastStand
         public Light muzzleLight;
         public ParticleSystem muzzleFlash;
         public GameObject impactPrefab;
+        public ParticleSystem bloodBurst;
 
         [Header("Weapon tuning")]
         public int magazineSize = 30;
@@ -180,6 +181,7 @@ namespace LastStand
             if (zombie != null && !zombie.IsDead)
             {
                 zombie.TakeDamage(headshot ? headshotDamage : damage, hit.point, headshot);
+                PlayBloodBurst(hit.point, hit.normal, headshot);
                 if (audioManager != null) audioManager.PlayFleshHit();
                 if (hud != null) hud.ShowHitmarker(headshot);
             }
@@ -188,6 +190,15 @@ namespace LastStand
                 GameObject impact = Instantiate(impactPrefab, hit.point + hit.normal * 0.02f, Quaternion.LookRotation(hit.normal));
                 Destroy(impact, 1.4f);
             }
+        }
+
+        void PlayBloodBurst(Vector3 point, Vector3 normal, bool headshot)
+        {
+            if (bloodBurst == null)
+                return;
+            bloodBurst.transform.position = point + normal * 0.03f;
+            bloodBurst.transform.rotation = Quaternion.LookRotation(normal);
+            bloodBurst.Emit(headshot ? 22 : 12);
         }
 
         void Recoil()

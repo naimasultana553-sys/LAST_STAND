@@ -23,6 +23,7 @@ namespace LastStand
         public Transform[] spawnPoints;
         public Pickup[] pickups;
         public GameObject bloodDecalPrefab;
+        public GameObject bloodBurstPrefab;
 
         [Header("Waves")]
         public WaveDefinition[] waves;
@@ -260,6 +261,7 @@ namespace LastStand
             if (zombie == null)
                 zombie = instance.AddComponent<Zombie>();
             zombie.bloodDecalPrefab = bloodDecalPrefab;
+            zombie.bloodBurstPrefab = bloodBurstPrefab;
             zombie.Configure(kind, wave.speedMultiplier, wave.healthMultiplier, this);
 
             if (Player != null)

@@ -16,6 +16,7 @@ namespace LastStand
         public TextMeshProUGUI hitmarkerText;
         public TextMeshProUGUI pickupText;
         public TextMeshProUGUI reloadText;
+        public TextMeshProUGUI torchText;
         public Image damageVignette;
 
         float hitmarkerTimer;
@@ -70,6 +71,13 @@ namespace LastStand
             if (reloadText == null) return;
             reloadText.text = reloading ? "RELOADING..." : string.Empty;
             reloadText.color = reloading ? new Color(0.76f, 0.7f, 0.58f, 0.9f) : Color.clear;
+        }
+
+        public void SetTorch(bool on)
+        {
+            if (torchText == null) return;
+            torchText.text = on ? "F  TORCH  ON" : "F  TORCH  OFF";
+            torchText.color = on ? new Color(0.79f, 0.76f, 0.57f, 0.85f) : new Color(0.48f, 0.49f, 0.46f, 0.55f);
         }
 
         public void ShowHitmarker(bool headshot)

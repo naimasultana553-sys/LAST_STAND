@@ -15,6 +15,7 @@ namespace LastStand
         public GameManager gameManager;
         public Animator animator;
         public GameObject bloodDecalPrefab;
+        public GameObject bloodBurstPrefab;
 
         [Header("Visual rig (placeholder or imported model)")]
         public Transform visualRoot;
@@ -35,6 +36,9 @@ namespace LastStand
         public float attackRange = 1.75f;
         public float attackCooldown = 1.7f;
         public float staggerResistance = 0.55f;
+
+        [Header("Reference pose")]
+        public bool referencePose;
 
         [Header("Motion")]
         public bool proceduralMotion = true;
@@ -261,7 +265,7 @@ namespace LastStand
 
             if (torso != null)
             {
-                float forwardHunch = kind == ZombieKind.Brute ? 24f : (kind == ZombieKind.Runner ? 32f : 19f);
+                float forwardHunch = referencePose ? 25f : (kind == ZombieKind.Brute ? 24f : (kind == ZombieKind.Runner ? 32f : 19f));
                 torso.localRotation = torsoStartRotation * Quaternion.Euler(
                     forwardHunch + uneven * 12f + stagger * 18f,
                     Mathf.Sin(phase * 0.5f) * 4f,
@@ -270,12 +274,12 @@ namespace LastStand
 
             if (upperArmL != null)
             {
-                float raised = kind == ZombieKind.Runner ? -58f : -18f;
+                float raised = referencePose ? -4f : (kind == ZombieKind.Runner ? -58f : -18f);
                 upperArmL.localRotation = Quaternion.Euler(raised + swing * 22f + stagger * 25f, 0f, -8f);
             }
             if (upperArmR != null)
             {
-                float raised = kind == ZombieKind.Runner ? -62f : -14f;
+                float raised = referencePose ? -2f : (kind == ZombieKind.Runner ? -62f : -14f);
                 upperArmR.localRotation = Quaternion.Euler(raised - swing * 22f - stagger * 25f, 0f, 8f);
             }
             if (forearmL != null)
@@ -289,7 +293,14 @@ namespace LastStand
                 thighR.localRotation = Quaternion.Euler(-swing * 32f - uneven * 15f, 0f, 0f);
 
             if (head != null)
-                head.localRotation = Quaternion.Euler(-8f + Mathf.Sin(phase * 0.7f) * 5f, Mathf.Sin(phase * 0.31f) * 9f, 0f);
+            {
+                float headPitch = referencePose ? 10f : -8f;
+                float headTilt = referencePose ? -24f : 0f;
+                head.localRotation = Quaternion.Euler(
+                    headPitch + Mathf.Sin(phase * 0.7f) * (referencePose ? 3f : 5f),
+                    Mathf.Sin(phase * 0.31f) * (referencePose ? 5f : 9f),
+                    headTilt + Mathf.Sin(phase * 0.43f) * (referencePose ? 2f : 0f));
+            }
 
             if (attackPending)
             {
@@ -336,6 +347,14 @@ namespace LastStand
                 GameObject decal = Instantiate(bloodDecalPrefab, decalPos, Quaternion.Euler(90f, 0f, Random.Range(0f, 360f)));
                 decal.transform.localScale = new Vector3(Random.Range(0.8f, 1.5f), Random.Range(0.8f, 1.5f), 1f);
                 Destroy(decal, 60f);
+            }
+
+            if (bloodBurstPrefab != null)
+            {
+                GameObject burst = Instantiate(bloodBurstPrefab, transform.position + Vector3.up * 1.05f, Quaternion.identity);
+                ParticleSystem particles = burst.GetComponent<ParticleSystem>();
+                if (particles != null) particles.Emit(46);
+                Destroy(burst, 1.2f);
             }
 
             if (gameManager != null)

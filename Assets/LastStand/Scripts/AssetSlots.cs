@@ -25,6 +25,8 @@ namespace LastStand
         [Header("First-person weapon")]
         [Tooltip("Realistic rifle model with hands. Align its muzzle at +Z and pivot at the grip.")]
         public GameObject rifleViewModelPrefab;
+        [Tooltip("Handheld torch viewmodel. Its Spotlight child should point along +Z.")]
+        public GameObject flashlightPrefab;
 
         [Header("Environment material slots")]
         public Material concreteMaterial;

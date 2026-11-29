@@ -2,7 +2,9 @@ using System;
 using System.Collections;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace LastStand
@@ -20,6 +22,7 @@ namespace LastStand
         public TextMeshProUGUI defeatStatsText;
         public TextMeshProUGUI sensitivityLabel;
         public TextMeshProUGUI volumeLabel;
+        public TextMeshProUGUI fullscreenLabel;
 
         public Slider sensitivitySlider;
         public Slider volumeSlider;
@@ -30,10 +33,18 @@ namespace LastStand
         public float transitionDuration = 0.3f;
 
         bool settingsOpen;
+        bool fullscreen = true;
         Coroutine fadeRoutine;
+
+        const string FullscreenPref = "LastStand.Fullscreen";
 
         void Start()
         {
+            EnsureUiInput();
+
+            fullscreen = PlayerPrefs.GetInt(FullscreenPref, 1) == 1;
+            ApplyFullscreen(fullscreen);
+
             if (sensitivitySlider != null)
             {
                 sensitivitySlider.minValue = 0.02f;
@@ -51,25 +62,49 @@ namespace LastStand
             UpdateLabels();
         }
 
+        void EnsureUiInput()
+        {
+            EventSystem eventSystem = FindFirstObjectByType<EventSystem>();
+            if (eventSystem == null)
+            {
+                GameObject eventSystemGo = new GameObject("EventSystem");
+                eventSystem = eventSystemGo.AddComponent<EventSystem>();
+            }
+
+            InputSystemUIInputModule module = eventSystem.GetComponent<InputSystemUIInputModule>();
+            if (module == null)
+                module = eventSystem.gameObject.AddComponent<InputSystemUIInputModule>();
+
+            // Always rebuild the default UI actions at runtime. Actions serialized in the
+            // scene can point at editor-only assets and silently stop receiving clicks
+            // in a Windows player. Disable first so the module re-hooks the fresh actions.
+            module.enabled = false;
+            module.UnassignActions();
+            module.AssignDefaultActions();
+            module.enabled = true;
+        }
+
         void Update()
         {
-            if (gameManager == null)
+            if (gameManager == null || Keyboard.current == null)
                 return;
 
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            bool escape = Keyboard.current.escapeKey.wasPressedThisFrame;
+            bool pauseKey = Keyboard.current.pKey.wasPressedThisFrame;
+
+            if (settingsOpen)
             {
-                if (settingsOpen)
+                if (escape)
                     CloseSettings();
-                else if (gameManager.State == GameState.Playing)
+                return;
+            }
+
+            if (escape || pauseKey)
+            {
+                if (gameManager.State == GameState.Playing)
                     gameManager.PauseGame();
                 else if (gameManager.State == GameState.Paused)
                     gameManager.ResumeGame();
-            }
-
-            if (gameManager.State == GameState.Home && !settingsOpen && Keyboard.current != null)
-            {
-                if (Keyboard.current.anyKey.wasPressedThisFrame)
-                    gameManager.StartGame();
             }
         }
 
@@ -207,12 +242,29 @@ namespace LastStand
             UpdateLabels();
         }
 
+        public void ToggleFullscreen()
+        {
+            ApplyFullscreen(!fullscreen);
+        }
+
+        public void ApplyFullscreen(bool value)
+        {
+            fullscreen = value;
+            Screen.fullScreenMode = FullScreenMode.ExclusiveFullScreen;
+            Screen.fullScreen = value;
+            PlayerPrefs.SetInt(FullscreenPref, value ? 1 : 0);
+            PlayerPrefs.Save();
+            UpdateLabels();
+        }
+
         void UpdateLabels()
         {
             if (sensitivityLabel != null && sensitivitySlider != null)
                 sensitivityLabel.text = "MOUSE  " + sensitivitySlider.value.ToString("0.00");
             if (volumeLabel != null && volumeSlider != null)
                 volumeLabel.text = "VOLUME  " + Mathf.RoundToInt(volumeSlider.value * 100f).ToString("00") + "%";
+            if (fullscreenLabel != null)
+                fullscreenLabel.text = fullscreen ? "FULLSCREEN  ON" : "FULLSCREEN  OFF";
         }
 
         static void SetPanel(GameObject panel, bool visible)

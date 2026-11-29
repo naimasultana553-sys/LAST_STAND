@@ -5,7 +5,9 @@ Playable survival-horror FPS. Build the scene with **Last Stand > Build Playable
 ## Controls
 - WASD move, Shift sprint, C crouch
 - Mouse look, left click fire, right click aim, R reload
-- Esc pause
+- F toggle the handheld torch
+- Esc or P pause (on-screen PAUSE hint in the HUD)
+- Settings: FULLSCREEN toggle (saved between runs)
 
 ## Swapping in realistic assets
 Select `SYSTEMS/AssetSwapSlots` and drop in your FBX/GLB prefabs, textures and audio.
