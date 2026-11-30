@@ -261,8 +261,3 @@ A ready-to-use LinkedIn announcement and screenshot captions are in [`docs/LINKE
 
 ---
 
-## LinkedIn caption
-
-> Built **LAST STAND**, a cinematic survival-horror FPS prototype in Unity URP. It includes first-person movement, rifle combat, three escalating zombie waves, pickups, HUD, menus, pause/settings, win/lose states and a playable moonlit mansion approach. This is my first Unity project, so I’ll be improving it slowly and documenting the process.
-
-#Unity3D #GameDevelopment #FPS #SurvivalHorror #URP #CSharp #IndieGameDevelopment #PortfolioProject
