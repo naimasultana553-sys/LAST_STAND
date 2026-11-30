@@ -250,14 +250,3 @@ Slow, steady improvements planned:
 - Write a devlog explaining the state machine, UI architecture and asset pipeline
 
 ---
-
-## Development note
-
-This started as my first Unity project and an AI-assisted prototype. I learned and implemented the game-loop structure, tested the full flow in PlayMode, fixed interaction/UI bugs, removed mobile-only controls, improved the approach environment and prepared this repository as a portfolio piece.
-
-It is intentionally honest about its current stage: playable, structured and expandable — with much more to improve.
-
-A ready-to-use LinkedIn announcement and screenshot captions are in [`docs/LINKEDIN_POST.md`](docs/LINKEDIN_POST.md).
-
----
-
