@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using TMPro;
@@ -71,6 +72,18 @@ namespace LastStand.Editor
         public static Material MoonGlow;
         public static Material MoonHalo;
         public static Material FogGlow;
+        public static Material Bark;
+        public static Material BarkDark;
+        public static Material LeafDark;
+        public static Material LeafLight;
+        public static Material StoneTrim;
+        public static Material ForestMoss;
+
+        // Procedural meshes give the trees and rocks real silhouettes instead of bare primitives.
+        public static Mesh TreeTrunk;
+        public static Mesh TreeBranch;
+        public static Mesh LeafCluster;
+        public static Mesh Rock;
 
         // Reference-spec palette: gritty male infected, khaki tee, olive jeans, cyan eye glow.
         public static Material SpecSkin;
@@ -128,6 +141,7 @@ namespace LastStand.Editor
             PrepareFolders();
             CreateTextures();
             CreateMaterials();
+            CreateMeshes();
             Font = CreateFont();
             VolumeProfile = CreateVolumeProfile();
             ApproachVolumeProfile = CreateApproachVolumeProfile();
@@ -195,6 +209,15 @@ namespace LastStand.Editor
             CreateSkinTexture();
             CreateNoiseTexture(Textures + "/Skin_N.png", 256, Color.white, Color.white, 0.16f, 0.7f, true);
             CreateVignetteTexture();
+
+            // Approach textures: physically mottled surfaces rather than flat colours.
+            CreateBarkTextures();
+            CreateStoneTextures();
+            CreateMudTextures();
+            CreateForestFloorTextures();
+            CreateSlateTextures();
+            CreateNoiseTexture(Textures + "/LeafCluster.png", 256,
+                new Color(0.035f, 0.07f, 0.038f), new Color(0.15f, 0.19f, 0.09f), 0.14f, 0.85f, false);
         }
 
         static Texture2D CreateNoiseTexture(string assetPath, int size, Color low, Color high, float frequency, float strength, bool normalMap)
@@ -325,6 +348,186 @@ namespace LastStand.Editor
             VignetteSprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
         }
 
+        static void CreateBarkTextures()
+        {
+            const int size = 256;
+            Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Texture2D normal = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            float[,] heights = new float[size, size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float warp = Mathf.PerlinNoise(x * 0.018f, y * 0.004f) * 11f;
+                    float ridge = Mathf.Sin((x + warp) * 0.34f + Mathf.PerlinNoise(x * 0.02f, y * 0.02f) * 2.2f);
+                    float crack = 1f - Mathf.SmoothStep(0.03f, 0.22f, Mathf.Abs(ridge));
+                    float fine = Mathf.PerlinNoise(x * 0.16f + 17f, y * 0.035f + 3f);
+                    float n = Mathf.Clamp01(0.4f + ridge * 0.17f + fine * 0.3f - crack * 0.3f);
+
+                    Color color = Color.Lerp(new Color(0.045f, 0.034f, 0.025f), new Color(0.27f, 0.2f, 0.13f), n);
+                    color = Color.Lerp(color, new Color(0.02f, 0.018f, 0.014f), crack * 0.72f);
+                    albedo.SetPixel(x, y, color);
+                    heights[x, y] = Mathf.Clamp01(n * 0.55f + (1f - crack) * 0.45f);
+                }
+            }
+
+            FillNormalTexture(normal, heights, size, 3.4f);
+            SaveGeneratedTexture(albedo, Textures + "/Bark.png", false);
+            SaveGeneratedTexture(normal, Textures + "/Bark_N.png", true);
+        }
+
+        static void CreateStoneTextures()
+        {
+            const int size = 256;
+            Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Texture2D normal = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            float[,] heights = new float[size, size];
+
+            for (int y = 0; y < size; y++)
+            {
+                int row = y / 42;
+                int offset = row % 2 == 0 ? 0 : 32;
+
+                for (int x = 0; x < size; x++)
+                {
+                    float bx = (x + offset) % 64;
+                    float by = y % 42;
+                    float edge = Mathf.Min(Mathf.Min(bx, 64f - bx), Mathf.Min(by, 42f - by));
+                    float mortar = 1f - Mathf.SmoothStep(1.5f, 4.5f, edge);
+                    float grit = Mathf.PerlinNoise(x * 0.055f + 4f, y * 0.055f + 11f);
+                    float stain = Mathf.PerlinNoise(x * 0.014f + 23f, y * 0.014f + 7f);
+                    float moss = Mathf.InverseLerp(0.62f, 0.88f, stain) * 0.55f;
+                    Color color = Color.Lerp(new Color(0.12f, 0.135f, 0.14f), new Color(0.37f, 0.39f, 0.38f), grit);
+                    color = Color.Lerp(color, new Color(0.055f, 0.095f, 0.055f), moss);
+                    color = Color.Lerp(color, new Color(0.045f, 0.05f, 0.052f), mortar * 0.85f);
+                    albedo.SetPixel(x, y, color);
+                    heights[x, y] = Mathf.Clamp01(grit * 0.62f + (1f - mortar) * 0.38f);
+                }
+            }
+
+            FillNormalTexture(normal, heights, size, 2.9f);
+            SaveGeneratedTexture(albedo, Textures + "/ApproachStone.png", false);
+            SaveGeneratedTexture(normal, Textures + "/ApproachStone_N.png", true);
+        }
+
+        static void CreateMudTextures()
+        {
+            const int size = 256;
+            Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Texture2D normal = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            float[,] heights = new float[size, size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float coarse = Mathf.PerlinNoise(x * 0.028f + 5f, y * 0.028f + 2f);
+                    float fine = Mathf.PerlinNoise(x * 0.15f + 19f, y * 0.15f + 31f);
+                    float grit = coarse * 0.65f + fine * 0.35f;
+                    float pebble = Mathf.InverseLerp(0.79f, 0.93f, fine) * 0.42f;
+                    Color color = Color.Lerp(new Color(0.055f, 0.043f, 0.031f), new Color(0.22f, 0.17f, 0.115f), grit);
+                    color = Color.Lerp(color, new Color(0.3f, 0.28f, 0.23f), pebble);
+                    albedo.SetPixel(x, y, color);
+                    heights[x, y] = Mathf.Clamp01(grit * 0.7f + pebble * 0.3f);
+                }
+            }
+
+            FillNormalTexture(normal, heights, size, 2.5f);
+            SaveGeneratedTexture(albedo, Textures + "/Mud.png", false);
+            SaveGeneratedTexture(normal, Textures + "/Mud_N.png", true);
+        }
+
+        static void CreateForestFloorTextures()
+        {
+            const int size = 256;
+            Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Texture2D normal = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            float[,] heights = new float[size, size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float moss = Mathf.PerlinNoise(x * 0.024f + 8f, y * 0.024f + 14f);
+                    float litter = Mathf.PerlinNoise(x * 0.12f + 41f, y * 0.12f + 6f);
+                    float n = moss * 0.7f + litter * 0.3f;
+                    Color color = Color.Lerp(new Color(0.025f, 0.042f, 0.023f), new Color(0.105f, 0.15f, 0.07f), n);
+                    color = Color.Lerp(color, new Color(0.19f, 0.12f, 0.06f), Mathf.InverseLerp(0.7f, 0.95f, litter) * 0.55f);
+                    albedo.SetPixel(x, y, color);
+                    heights[x, y] = Mathf.Clamp01(n * 0.62f + litter * 0.38f);
+                }
+            }
+
+            FillNormalTexture(normal, heights, size, 2.2f);
+            SaveGeneratedTexture(albedo, Textures + "/ForestFloor.png", false);
+            SaveGeneratedTexture(normal, Textures + "/ForestFloor_N.png", true);
+        }
+
+        static void CreateSlateTextures()
+        {
+            const int size = 256;
+            Texture2D albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Texture2D normal = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            float[,] heights = new float[size, size];
+
+            for (int y = 0; y < size; y++)
+            {
+                int row = y / 28;
+                int offset = row % 2 == 0 ? 0 : 32;
+
+                for (int x = 0; x < size; x++)
+                {
+                    float bx = (x + offset) % 64;
+                    float by = y % 28;
+                    float edge = Mathf.Min(Mathf.Min(bx, 64f - bx), Mathf.Min(by, 28f - by));
+                    float seam = 1f - Mathf.SmoothStep(1f, 3f, edge);
+                    float grain = Mathf.PerlinNoise(x * 0.08f + 12f, y * 0.08f + 27f);
+                    Color color = Color.Lerp(new Color(0.018f, 0.024f, 0.036f), new Color(0.09f, 0.11f, 0.135f), grain);
+                    color = Color.Lerp(color, new Color(0.008f, 0.012f, 0.02f), seam * 0.75f);
+                    albedo.SetPixel(x, y, color);
+                    heights[x, y] = Mathf.Clamp01(grain * 0.52f + (1f - seam) * 0.48f);
+                }
+            }
+
+            FillNormalTexture(normal, heights, size, 3.1f);
+            SaveGeneratedTexture(albedo, Textures + "/Slate.png", false);
+            SaveGeneratedTexture(normal, Textures + "/Slate_N.png", true);
+        }
+
+        static void FillNormalTexture(Texture2D texture, float[,] heights, int size, float strength)
+        {
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float left = heights[(x - 1 + size) % size, y];
+                    float right = heights[(x + 1) % size, y];
+                    float down = heights[x, (y - 1 + size) % size];
+                    float up = heights[x, (y + 1) % size];
+                    Vector3 normal = new Vector3((left - right) * strength, (down - up) * strength, 1f).normalized;
+                    texture.SetPixel(x, y, new Color(normal.x * 0.5f + 0.5f, normal.y * 0.5f + 0.5f, normal.z * 0.5f + 0.5f, 1f));
+                }
+            }
+        }
+
+        static void SaveGeneratedTexture(Texture2D texture, string assetPath, bool normalMap)
+        {
+            texture.Apply();
+            WritePng(assetPath, texture);
+            UnityEngine.Object.DestroyImmediate(texture);
+
+            TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null) return;
+            importer.textureType = normalMap ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            importer.sRGBTexture = !normalMap;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.filterMode = FilterMode.Trilinear;
+            importer.mipmapEnabled = true;
+            importer.maxTextureSize = 256;
+            importer.SaveAndReimport();
+        }
+
         static void WritePng(string assetPath, Texture2D texture)
         {
             string full = FullPath(assetPath);
@@ -345,6 +548,17 @@ namespace LastStand.Editor
             Texture2D clothTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Cloth.png");
             Texture2D skinTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Skin.png");
             Texture2D skinNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Skin_N.png");
+            Texture2D barkTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Bark.png");
+            Texture2D barkNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Bark_N.png");
+            Texture2D stoneTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/ApproachStone.png");
+            Texture2D stoneNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/ApproachStone_N.png");
+            Texture2D mudTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Mud.png");
+            Texture2D mudNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Mud_N.png");
+            Texture2D groundTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/ForestFloor.png");
+            Texture2D groundNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/ForestFloor_N.png");
+            Texture2D slateTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Slate.png");
+            Texture2D slateNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Slate_N.png");
+            Texture2D leafTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/LeafCluster.png");
 
             Concrete = CreateLit(Materials + "/M_Concrete.mat", new Color(0.42f, 0.43f, 0.42f), 0f, 0.18f, concreteTex, concreteNormal, new Vector2(6f, 6f));
             ConcreteDark = CreateLit(Materials + "/M_ConcreteDark.mat", new Color(0.16f, 0.17f, 0.175f), 0f, 0.12f, concreteTex, concreteNormal, new Vector2(4f, 4f));
@@ -404,12 +618,25 @@ namespace LastStand.Editor
             Dust = CreateParticlesMaterial(Materials + "/M_Dust.mat", new Color(0.55f, 0.56f, 0.5f, 0.12f));
             BloodParticle = CreateParticlesMaterial(Materials + "/M_BloodParticles.mat", new Color(0.52f, 0.018f, 0.012f, 0.92f));
 
-            Stone = CreateLit(Materials + "/M_ApproachStone.mat", new Color(0.24f, 0.26f, 0.27f), 0f, 0.2f, concreteTex, concreteNormal, new Vector2(3f, 3f));
-            Moss = CreateLit(Materials + "/M_ApproachMoss.mat", new Color(0.09f, 0.15f, 0.095f), 0f, 0.12f, concreteTex, null, new Vector2(3f, 3f));
-            Mud = CreateLit(Materials + "/M_ApproachMud.mat", new Color(0.16f, 0.125f, 0.095f), 0f, 0.3f, concreteTex, concreteNormal, new Vector2(5f, 5f));
-            Ground = CreateLit(Materials + "/M_ApproachGround.mat", new Color(0.055f, 0.075f, 0.05f), 0f, 0.16f, concreteTex, null, new Vector2(8f, 8f));
-            Roof = CreateLit(Materials + "/M_ApproachRoof.mat", new Color(0.045f, 0.055f, 0.07f), 0.05f, 0.24f, concreteTex, concreteNormal, new Vector2(4f, 4f));
-            Puddle = CreateLit(Materials + "/M_ApproachPuddle.mat", new Color(0.06f, 0.09f, 0.11f), 0.35f, 0.92f, null, null, Vector2.one);
+            Stone = CreateLit(Materials + "/M_ApproachStone.mat", new Color(0.78f, 0.82f, 0.84f), 0f, 0.19f, stoneTex, stoneNormal, new Vector2(3f, 3f));
+            StoneTrim = CreateLit(Materials + "/M_ApproachStoneTrim.mat", new Color(0.94f, 0.95f, 0.92f), 0f, 0.23f, stoneTex, stoneNormal, new Vector2(5f, 2f));
+            Moss = CreateLit(Materials + "/M_ApproachMoss.mat", new Color(0.7f, 0.88f, 0.62f), 0f, 0.11f, leafTex, null, new Vector2(3f, 3f));
+            ForestMoss = CreateLit(Materials + "/M_ApproachForestMoss.mat", new Color(0.52f, 0.72f, 0.46f), 0f, 0.09f, leafTex, null, new Vector2(2f, 2f));
+            Mud = CreateLit(Materials + "/M_ApproachMud.mat", new Color(0.92f, 0.86f, 0.75f), 0f, 0.36f, mudTex, mudNormal, new Vector2(5f, 5f));
+            Ground = CreateLit(Materials + "/M_ApproachGround.mat", new Color(0.85f, 0.94f, 0.78f), 0f, 0.15f, groundTex, groundNormal, new Vector2(11f, 11f));
+            Roof = CreateLit(Materials + "/M_ApproachRoof.mat", new Color(0.86f, 0.9f, 1f), 0.05f, 0.26f, slateTex, slateNormal, new Vector2(4f, 4f));
+            Bark = CreateLit(Materials + "/M_ApproachBark.mat", new Color(0.86f, 0.78f, 0.66f), 0f, 0.14f, barkTex, barkNormal, new Vector2(1.5f, 3.5f));
+            BarkDark = CreateLit(Materials + "/M_ApproachBarkDark.mat", new Color(0.58f, 0.53f, 0.46f), 0f, 0.1f, barkTex, barkNormal, new Vector2(1.2f, 2.5f));
+            LeafDark = CreateLit(Materials + "/M_ApproachLeafDark.mat", new Color(0.58f, 0.78f, 0.52f), 0f, 0.09f, leafTex, null, new Vector2(2f, 2f));
+            LeafLight = CreateLit(Materials + "/M_ApproachLeafLight.mat", new Color(0.82f, 0.86f, 0.55f), 0f, 0.12f, leafTex, null, new Vector2(2.4f, 2.4f));
+            Stone.SetFloat("_BumpScale", 0.82f);
+            StoneTrim.SetFloat("_BumpScale", 0.68f);
+            Mud.SetFloat("_BumpScale", 0.75f);
+            Ground.SetFloat("_BumpScale", 0.6f);
+            Roof.SetFloat("_BumpScale", 0.85f);
+            Bark.SetFloat("_BumpScale", 1.05f);
+            BarkDark.SetFloat("_BumpScale", 0.9f);
+            Puddle = CreateLit(Materials + "/M_ApproachPuddle.mat", new Color(0.06f, 0.09f, 0.11f), 0.42f, 0.94f, null, null, Vector2.one);
             Cloud = CreateLit(Materials + "/M_ApproachCloud.mat", new Color(0.018f, 0.024f, 0.045f), 0f, 0.08f, null, null, Vector2.one);
             CloudEdge = CreateEmissive(Materials + "/M_ApproachCloudEdge.mat", new Color(0.42f, 0.52f, 0.68f), 0.28f);
             MoonGlow = CreateEmissive(Materials + "/M_ApproachMoon.mat", new Color(0.86f, 0.9f, 1f), 4.8f);
@@ -477,6 +704,126 @@ namespace LastStand.Editor
             material.renderQueue = 3000;
             AssetDatabase.CreateAsset(material, path);
             return material;
+        }
+
+        // ---------------------------------------------------------------- meshes
+
+        static void CreateMeshes()
+        {
+            TreeTrunk = CreateTaperedMesh("TreeTrunk", 9, 12, 0.16f, 0.9f, 0.14f);
+            TreeBranch = CreateTaperedMesh("TreeBranch", 6, 8, 0.12f, 0.5f, 0.08f);
+            LeafCluster = CreateBlobMesh("LeafCluster", 7, 11, 0.22f, 0.72f);
+            Rock = CreateBlobMesh("Rock", 5, 9, 0.28f, 0.52f);
+        }
+
+        static Mesh CreateTaperedMesh(string name, int rings, int sides, float topScale, float twist, float wobble)
+        {
+            string path = Meshes + "/" + name + ".asset";
+            Delete(path);
+
+            List<Vector3> vertices = new List<Vector3>();
+            List<Vector2> uvs = new List<Vector2>();
+            List<int> triangles = new List<int>();
+
+            for (int ring = 0; ring <= rings; ring++)
+            {
+                float t = ring / (float)rings;
+                float radius = Mathf.Lerp(1f, topScale, t);
+                float centerX = Mathf.Sin(t * 4.4f) * wobble;
+                float centerZ = Mathf.Cos(t * 3.1f) * wobble * 0.72f;
+
+                for (int side = 0; side <= sides; side++)
+                {
+                    float angle = side / (float)sides * Mathf.PI * 2f + t * twist;
+                    float irregular = 0.84f + Mathf.PerlinNoise(side * 0.43f, ring * 0.71f) * 0.32f;
+                    vertices.Add(new Vector3(
+                        centerX + Mathf.Cos(angle) * radius * irregular,
+                        t,
+                        centerZ + Mathf.Sin(angle) * radius * irregular));
+                    uvs.Add(new Vector2(side / (float)sides, t));
+                }
+            }
+
+            int stride = sides + 1;
+            for (int ring = 0; ring < rings; ring++)
+            {
+                for (int side = 0; side < sides; side++)
+                {
+                    int a = ring * stride + side;
+                    int b = a + stride;
+                    triangles.Add(a);
+                    triangles.Add(b);
+                    triangles.Add(a + 1);
+                    triangles.Add(a + 1);
+                    triangles.Add(b);
+                    triangles.Add(b + 1);
+                }
+            }
+
+            Mesh mesh = new Mesh { name = name };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        static Mesh CreateBlobMesh(string name, int rings, int sides, float variation, float flatten)
+        {
+            string path = Meshes + "/" + name + ".asset";
+            Delete(path);
+
+            List<Vector3> vertices = new List<Vector3>();
+            List<Vector2> uvs = new List<Vector2>();
+            List<int> triangles = new List<int>();
+
+            for (int ring = 0; ring <= rings; ring++)
+            {
+                float v = ring / (float)rings;
+                float polar = v * Mathf.PI;
+                float radial = Mathf.Sin(polar);
+
+                for (int side = 0; side <= sides; side++)
+                {
+                    float u = side / (float)sides;
+                    float angle = u * Mathf.PI * 2f;
+                    float noise = 1f - variation * 0.5f + Mathf.PerlinNoise(side * 0.37f + 3f, ring * 0.49f + 7f) * variation;
+                    vertices.Add(new Vector3(
+                        Mathf.Cos(angle) * radial * noise,
+                        Mathf.Cos(polar) * noise * flatten,
+                        Mathf.Sin(angle) * radial * noise));
+                    uvs.Add(new Vector2(u, v));
+                }
+            }
+
+            int stride = sides + 1;
+            for (int ring = 0; ring < rings; ring++)
+            {
+                for (int side = 0; side < sides; side++)
+                {
+                    int a = ring * stride + side;
+                    int b = a + stride;
+                    triangles.Add(a);
+                    triangles.Add(b);
+                    triangles.Add(a + 1);
+                    triangles.Add(a + 1);
+                    triangles.Add(b);
+                    triangles.Add(b + 1);
+                }
+            }
+
+            Mesh mesh = new Mesh { name = name };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
         }
 
         // ---------------------------------------------------------------- font + volume

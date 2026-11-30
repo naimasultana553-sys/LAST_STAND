@@ -24,7 +24,6 @@ namespace LastStand
 
         public GameObject interactPromptBox;
         public TextMeshProUGUI interactText;
-        public GameObject mobileInteractButton;
         public GameObject skipButton;
         public GameObject pauseButton;
 
@@ -115,7 +114,6 @@ namespace LastStand
             bool visible = !string.IsNullOrEmpty(message);
             if (interactText != null) interactText.text = visible ? message : string.Empty;
             if (interactPromptBox != null) interactPromptBox.SetActive(visible);
-            if (mobileInteractButton != null) mobileInteractButton.SetActive(visible && showMobileInteract);
         }
 
         public void SetApproachMode(bool approach)

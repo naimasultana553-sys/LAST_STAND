@@ -13,7 +13,7 @@ clock resets when the warehouse fight begins. SKIP jumps straight to the fight.
 - F toggle the handheld torch
 - E open the mansion door
 - Esc or P pause; the square HUD button also pauses
-- Mobile: left joystick, drag to look, FIRE / AIM / RUN / CROUCH / R / G / OPEN DOOR
+- Keyboard/mouse only: no FIRE, RUN, joystick or other floating touch buttons
 - Settings: FULLSCREEN toggle (saved between runs)
 
 ## Swapping in realistic assets
