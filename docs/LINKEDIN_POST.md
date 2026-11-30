@@ -21,7 +21,11 @@ I also added a playable moonlit mansion approach: the player walks up the muddy 
 
 This is an early portfolio build, so I am keeping the repository honest: placeholder procedural art now, better animation, sound and deployment later. I will update it slowly as I learn.
 
-Repository: [paste GitHub link here]
+Repository: https://github.com/naimasultana553-sys/LAST_STAND
+
+Playable Windows build: https://github.com/naimasultana553-sys/LAST_STAND/releases/latest
+
+To play: download the Windows ZIP, extract it and run `LAST_STAND.exe`, then click **START**.
 
 #Unity3D #GameDevelopment #FPS #SurvivalHorror #URP #CSharp #IndieGameDevelopment #PortfolioProject
 

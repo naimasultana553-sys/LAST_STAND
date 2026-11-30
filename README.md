@@ -6,7 +6,10 @@
 
 ![LAST STAND thumbnail](docs/screenshots/thumbnail.png)
 
-[Unity 6000.0.0f1] · [URP 17.0.3] · [C#] · [Windows]
+[![Download Windows Build](https://img.shields.io/badge/Download-Windows%20ZIP-brightgreen?style=for-the-badge&logo=github)](https://github.com/naimasultana553-sys/LAST_STAND/releases/latest/download/LAST_STAND-Windows-v1.0.0.zip)
+[![Release Notes](https://img.shields.io/badge/View-Release%20Notes-blue?style=for-the-badge&logo=github)](https://github.com/naimasultana553-sys/LAST_STAND/releases/latest)
+
+[Unity 6000.0.0f1] · [URP 17.0.3] · [C#] · [Windows 64-bit]
 
 </div>
 
@@ -21,6 +24,20 @@
 The aim of the project was to build a complete playable game loop rather than only a visual scene: movement and camera, weapon handling, enemy AI, waves, pickups, HUD, menus, pause/settings, win/lose states and restart flow.
 
 This is an AI-assisted learning prototype that I expanded, tested and customised into a playable portfolio project. All current models, textures and sounds are procedural placeholders generated inside Unity; they are intentionally structured so they can be replaced with polished FBX/GLB assets, scanned textures and authored audio later.
+
+---
+
+## Download and play
+
+You do not need Unity installed to play the current build.
+
+1. Click the green **Download Windows ZIP** button above, or go to the [latest release](https://github.com/naimasultana553-sys/LAST_STAND/releases/latest).
+2. Download `LAST_STAND-Windows-v1.0.0.zip`.
+3. Extract the ZIP into any folder.
+4. Open `LAST_STAND.exe`.
+5. Click **START** and play with keyboard and mouse.
+
+If Windows SmartScreen appears, choose **More info → Run anyway**. The build is not code-signed because this is a personal portfolio project.
 
 ---
 
@@ -175,7 +192,9 @@ LAST_STAND/
 
 ---
 
-## Run it locally
+## Run it locally from source
+
+For the fastest way to play, use the Windows ZIP in **Download and play** above. To run or modify the source project:
 
 1. Install Unity **6000.0.0f1**.
 2. Clone this repository.
@@ -212,9 +231,9 @@ This is an early portfolio prototype:
 
 - Visuals use procedural placeholder geometry and textures, not final scanned art.
 - Infected have procedural placeholder motion rather than hand-authored animation.
-- There is no WebGL demo link yet.
+- There is no WebGL/browser demo yet; the direct download is Windows 64-bit only.
 - Audio is synthetic/placeholder rather than a final sound-design pass.
-- Builds are local; GitHub currently stores source and documentation only.
+- The playable build is attached to GitHub Releases; the repository keeps source and documentation lightweight.
 
 ---
 
