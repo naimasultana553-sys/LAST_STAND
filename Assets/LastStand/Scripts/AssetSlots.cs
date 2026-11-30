@@ -36,6 +36,9 @@ namespace LastStand
         public Material clothMaterial;
         public Material skinMaterial;
         public Material bloodMaterial;
+        public Material stoneMaterial;
+        public Material mudMaterial;
+        public Material mossMaterial;
 
         [Header("Audio slots")]
         public AudioClip heartbeat;
@@ -49,6 +52,9 @@ namespace LastStand
         public AudioClip zombieAttack;
         public AudioClip pickup;
         public AudioClip uiClick;
+        public AudioClip wind;
+        public AudioClip doorCreak;
+        public AudioClip thunder;
 
         [Header("Optional texture details")]
         public Texture2D[] detailTextures;

@@ -8,6 +8,7 @@ namespace LastStand
     {
         public GameObject root;
         public TextMeshProUGUI healthText;
+        public Image healthBarFill;
         public TextMeshProUGUI ammoText;
         public TextMeshProUGUI waveText;
         public TextMeshProUGUI timerText;
@@ -17,7 +18,15 @@ namespace LastStand
         public TextMeshProUGUI pickupText;
         public TextMeshProUGUI reloadText;
         public TextMeshProUGUI torchText;
+        public TextMeshProUGUI sprintText;
+        public TextMeshProUGUI grenadeText;
         public Image damageVignette;
+
+        public GameObject interactPromptBox;
+        public TextMeshProUGUI interactText;
+        public GameObject mobileInteractButton;
+        public GameObject skipButton;
+        public GameObject pauseButton;
 
         float hitmarkerTimer;
         float damageTimer;
@@ -33,9 +42,13 @@ namespace LastStand
 
         public void SetHealth(int health, int maxHealth)
         {
-            if (healthText == null) return;
-            healthText.text = health.ToString("000") + " <size=55%>/ " + maxHealth.ToString("000") + "</size>";
-            healthText.color = health <= 30 ? new Color(0.85f, 0.18f, 0.14f) : new Color(0.82f, 0.84f, 0.79f);
+            if (healthText != null)
+            {
+                healthText.text = health.ToString("00") + " / " + maxHealth.ToString("00");
+                healthText.color = health <= 30 ? new Color(0.9f, 0.2f, 0.16f) : new Color(0.91f, 0.9f, 0.85f);
+            }
+            if (healthBarFill != null)
+                healthBarFill.fillAmount = maxHealth <= 0 ? 0f : Mathf.Clamp01((float)health / maxHealth);
         }
 
         public void SetAmmo(string value)
@@ -45,20 +58,25 @@ namespace LastStand
 
         public void SetWave(int current, int total)
         {
-            if (waveText != null) waveText.text = "WAVE " + current.ToString("00") + " / " + total.ToString("00");
+            if (waveText == null) return;
+            waveText.text = "WAVE " + current.ToString("00") + " / " + total.ToString("00");
+            waveText.gameObject.SetActive(true);
         }
 
         public void SetTimer(float elapsed)
         {
             if (timerText == null) return;
-            int minutes = Mathf.FloorToInt(elapsed / 60f);
+            int hours = Mathf.FloorToInt(elapsed / 3600f);
+            int minutes = Mathf.FloorToInt(elapsed % 3600f / 60f);
             int seconds = Mathf.FloorToInt(elapsed % 60f);
-            timerText.text = minutes.ToString("00") + ":" + seconds.ToString("00");
+            timerText.text = hours.ToString("00") + ":" + minutes.ToString("00") + ":" + seconds.ToString("00");
         }
 
         public void SetKills(int kills)
         {
-            if (killsText != null) killsText.text = "KILLS " + kills.ToString("00");
+            if (killsText == null) return;
+            killsText.text = "KILLS " + kills.ToString("00");
+            killsText.gameObject.SetActive(true);
         }
 
         public void SetObjective(string message)
@@ -78,6 +96,34 @@ namespace LastStand
             if (torchText == null) return;
             torchText.text = on ? "F  TORCH  ON" : "F  TORCH  OFF";
             torchText.color = on ? new Color(0.79f, 0.76f, 0.57f, 0.85f) : new Color(0.48f, 0.49f, 0.46f, 0.55f);
+        }
+
+        public void SetSprint(bool sprinting)
+        {
+            if (sprintText == null) return;
+            sprintText.text = sprinting ? "SPRINT" : "WALK";
+            sprintText.color = sprinting ? new Color(0.86f, 0.82f, 0.66f, 0.95f) : new Color(0.62f, 0.64f, 0.6f, 0.7f);
+        }
+
+        public void SetGrenades(int count)
+        {
+            if (grenadeText != null) grenadeText.text = "G  " + count.ToString("00");
+        }
+
+        public void SetInteractPrompt(string message, bool showMobileInteract)
+        {
+            bool visible = !string.IsNullOrEmpty(message);
+            if (interactText != null) interactText.text = visible ? message : string.Empty;
+            if (interactPromptBox != null) interactPromptBox.SetActive(visible);
+            if (mobileInteractButton != null) mobileInteractButton.SetActive(visible && showMobileInteract);
+        }
+
+        public void SetApproachMode(bool approach)
+        {
+            if (skipButton != null) skipButton.SetActive(approach);
+            if (waveText != null) waveText.gameObject.SetActive(!approach);
+            if (killsText != null) killsText.gameObject.SetActive(!approach);
+            if (objectiveText != null && !approach) objectiveText.text = string.Empty;
         }
 
         public void ShowHitmarker(bool headshot)

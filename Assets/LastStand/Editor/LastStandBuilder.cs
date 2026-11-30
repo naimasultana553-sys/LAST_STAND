@@ -30,7 +30,7 @@ namespace LastStand.Editor
             LastStandAssetFactory.CreateAll();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            ConfigureWorld();
+            Volume globalVolume = ConfigureWorld();
 
             PlayerSettings.fullScreenMode = FullScreenMode.ExclusiveFullScreen;
             PlayerSettings.defaultIsNativeResolution = true;
@@ -48,6 +48,7 @@ namespace LastStand.Editor
 
             AudioManager audioManager = CreateAudioManager(systems.transform);
             AssetSlots slots = CreateAssetSlots(systems.transform);
+            ApproachEnvironment approach = CreateApproach(systems.transform, audioManager, globalVolume);
 
             GameObject player;
             Camera playerCamera;
@@ -65,6 +66,8 @@ namespace LastStand.Editor
             gameManager.Weapon = weaponController;
             gameManager.Audio = audioManager;
             gameManager.Slots = slots;
+            gameManager.warehouseEnvironment = environment;
+            gameManager.approach = approach;
             gameManager.spawnPoints = spawnPoints;
             gameManager.pickups = pickups;
             gameManager.bloodDecalPrefab = LastStandAssetFactory.BloodDecal;
@@ -76,6 +79,10 @@ namespace LastStand.Editor
             weaponController.gameManager = gameManager;
             weaponController.audioManager = audioManager;
             weaponController.player = playerController;
+            approach.targetCamera = playerCamera;
+            approach.door.gameManager = gameManager;
+            approach.door.player = playerController;
+            approach.door.audioManager = audioManager;
 
             UIManager uiManager;
             HUD hud;
@@ -86,6 +93,7 @@ namespace LastStand.Editor
             playerController.hud = hud;
             playerController.weapon = weaponController;
             weaponController.hud = hud;
+            approach.door.hud = hud;
 
             BakeNavigation(environment);
             WriteReadme();
@@ -99,7 +107,7 @@ namespace LastStand.Editor
             Debug.Log("LAST STAND scene built at " + ScenePath);
         }
 
-        static void ConfigureWorld()
+        static Volume ConfigureWorld()
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -115,6 +123,7 @@ namespace LastStand.Editor
             volume.isGlobal = true;
             volume.priority = 10f;
             volume.sharedProfile = LastStandAssetFactory.VolumeProfile;
+            return volume;
         }
 
         static GameObject CreateEnvironment()
@@ -157,6 +166,427 @@ namespace LastStand.Editor
             AddMoonlight(root.transform);
 
             return root;
+        }
+
+        // ------------------------------------------------------------- mansion approach
+
+        static ApproachEnvironment CreateApproach(Transform parent, AudioManager audio, Volume volume)
+        {
+            GameObject controllerGo = new GameObject("ApproachEnvironment");
+            controllerGo.transform.SetParent(parent, false);
+            ApproachEnvironment approach = controllerGo.AddComponent<ApproachEnvironment>();
+            approach.audioManager = audio;
+            approach.volume = volume;
+            approach.approachProfile = LastStandAssetFactory.ApproachVolumeProfile;
+
+            GameObject root = new GameObject("JUNGLE_APPROACH");
+            root.transform.SetParent(parent, false);
+            approach.root = root;
+
+            CreateBox(root.transform, "ForestFloor", new Vector3(0f, -0.22f, 0f), new Vector3(180f, 0.44f, 190f), LastStandAssetFactory.Ground, true);
+            CreateBox(root.transform, "MudRoad", new Vector3(0f, -0.01f, -7f), new Vector3(8f, 0.08f, 112f), LastStandAssetFactory.Mud, true);
+            CreatePuddlesAndStones(root.transform);
+            CreateForest(root.transform);
+            CreateApproachGate(root.transform);
+            CreateBanner(root.transform);
+            CreateSky(root.transform);
+
+            Transform exitPoint;
+            Transform playerStart;
+            approach.door = CreateMansion(root.transform, out exitPoint, out playerStart);
+            approach.exitPoint = exitPoint;
+            approach.playerStart = playerStart;
+
+            CreateFogBank(root.transform, "MistBetweenGateAndHouse", new Vector3(0f, 1.1f, 6f), new Vector3(34f, 2.6f, 54f), 20);
+            CreateFogBank(root.transform, "LowFogAtHouseBase", new Vector3(0f, 0.9f, 25f), new Vector3(34f, 1.5f, 13f), 26);
+
+            GameObject moonlight = new GameObject("ApproachMoonlight");
+            moonlight.transform.SetParent(root.transform, false);
+            moonlight.transform.rotation = Quaternion.Euler(42f, -28f, 0f);
+            Light cold = moonlight.AddComponent<Light>();
+            cold.type = LightType.Directional;
+            cold.color = new Color(0.48f, 0.62f, 0.82f);
+            cold.intensity = 0.85f;
+            cold.shadows = LightShadows.Soft;
+            cold.shadowStrength = 0.8f;
+            cold.shadowBias = 0.035f;
+
+            root.SetActive(false);
+            return approach;
+        }
+
+        static void CreatePuddlesAndStones(Transform parent)
+        {
+            System.Random random = new System.Random(771);
+            for (int i = 0; i < 18; i++)
+            {
+                float x = (float)(random.NextDouble() * 6.4 - 3.2);
+                float z = -50f + (float)random.NextDouble() * 74f;
+                GameObject puddle = CreatePrimitive(parent, "Puddle_" + i.ToString("00"), PrimitiveType.Sphere,
+                    new Vector3(x, 0.045f, z), new Vector3(0.8f + (float)random.NextDouble() * 1.1f, 0.025f, 0.45f + (float)random.NextDouble() * 0.7f),
+                    LastStandAssetFactory.Puddle, false);
+                puddle.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
+            }
+
+            for (int i = 0; i < 34; i++)
+            {
+                float x = (float)(random.NextDouble() * 7.2 - 3.6);
+                float z = -52f + (float)random.NextDouble() * 78f;
+                GameObject stone = CreatePrimitive(parent, "PathStone_" + i.ToString("00"), PrimitiveType.Sphere,
+                    new Vector3(x, 0.06f, z), new Vector3(0.16f + (float)random.NextDouble() * 0.22f, 0.08f, 0.2f + (float)random.NextDouble() * 0.26f),
+                    LastStandAssetFactory.Stone, false);
+                stone.transform.rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
+            }
+        }
+
+        static void CreateForest(Transform parent)
+        {
+            System.Random random = new System.Random(9021);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int i = 0; i < 48; i++)
+                {
+                    float x = side * (8.5f + (float)random.NextDouble() * 27f);
+                    float z = -58f + (float)random.NextDouble() * 100f;
+                    float height = 7f + (float)random.NextDouble() * 8f;
+                    float lean = (float)(random.NextDouble() * 12.0 - 6.0);
+
+                    GameObject tree = new GameObject("TwistedTree_" + side + "_" + i.ToString("00"));
+                    tree.transform.SetParent(parent, false);
+                    tree.transform.position = new Vector3(x, 0f, z);
+                    tree.transform.rotation = Quaternion.Euler(lean * 0.3f, (float)random.NextDouble() * 360f, lean);
+
+                    GameObject trunk = CreateCylinder(tree.transform, "Trunk", new Vector3(0f, height * 0.5f, 0f),
+                        new Vector3(0.24f + (float)random.NextDouble() * 0.22f, height * 0.5f, 0.24f + (float)random.NextDouble() * 0.22f),
+                        LastStandAssetFactory.Wood, false);
+                    trunk.transform.localRotation = Quaternion.Euler(lean * 0.4f, 0f, lean * 0.7f);
+
+                    for (int b = 0; b < 3; b++)
+                    {
+                        GameObject branch = CreateCylinder(tree.transform, "Branch", new Vector3(0f, height * (0.62f + b * 0.1f), 0f),
+                            new Vector3(0.07f, 1.6f + b * 0.4f, 0.07f), LastStandAssetFactory.Wood, false);
+                        branch.transform.localRotation = Quaternion.Euler(60f + b * 12f, b * 97f, lean);
+                    }
+
+                    for (int c = 0; c < 3; c++)
+                    {
+                        CreatePrimitive(tree.transform, "Canopy", PrimitiveType.Sphere,
+                            new Vector3((float)(random.NextDouble() * 2f - 1f), height * (0.78f + c * 0.08f), (float)(random.NextDouble() * 2f - 1f)),
+                            new Vector3(2.6f + (float)random.NextDouble(), 1.5f + (float)random.NextDouble() * 0.7f, 2.4f + (float)random.NextDouble()),
+                            c % 2 == 0 ? LastStandAssetFactory.Moss : LastStandAssetFactory.ClothOlive, false);
+                    }
+                }
+
+                for (int i = 0; i < 7; i++)
+                {
+                    float z = -54f + i * 14f;
+                    GameObject overhang = CreateCylinder(parent, "OverhangingBranch_" + side + "_" + i,
+                        new Vector3(side * 9.5f, 10f + (i % 3), z), new Vector3(0.13f, 6f, 0.13f), LastStandAssetFactory.Wood, false);
+                    overhang.transform.rotation = Quaternion.Euler(72f, 0f, side * 34f);
+                }
+
+                for (int i = 0; i < 9; i++)
+                {
+                    CreatePrimitive(parent, "Fern_" + side + "_" + i, PrimitiveType.Sphere,
+                        new Vector3(side * (5.2f + (float)random.NextDouble() * 3f), 0.28f, -54f + (float)random.NextDouble() * 26f),
+                        new Vector3(1.1f + (float)random.NextDouble(), 0.45f, 0.9f + (float)random.NextDouble()),
+                        LastStandAssetFactory.Moss, false);
+                }
+            }
+        }
+
+        static void CreateApproachGate(Transform parent)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateBox(parent, "GatePillar_" + side, new Vector3(side * 5.4f, 2.4f, -8f), new Vector3(1.7f, 4.8f, 1.7f), LastStandAssetFactory.Stone, true);
+                CreateBox(parent, "GatePillarCap_" + side, new Vector3(side * 5.4f, 5f, -8f), new Vector3(2.1f, 0.45f, 2.1f), LastStandAssetFactory.Stone, false);
+                CreateBox(parent, "GateMoss_" + side, new Vector3(side * 5.4f, 1.4f, -7.1f), new Vector3(1.75f, 1.8f, 0.06f), LastStandAssetFactory.Moss, false);
+
+                for (int i = 0; i < 12; i++)
+                {
+                    float x = side * (6.5f + i * 1.45f);
+                    float broken = i % 5 == 3 ? 0.45f : 1f;
+                    GameObject bar = CreateCylinder(parent, "IronBar_" + side + "_" + i,
+                        new Vector3(x, 1.6f * broken, -8f), new Vector3(0.055f, 1.6f * broken, 0.055f), LastStandAssetFactory.Rust, false);
+                    bar.transform.localRotation = Quaternion.Euler(0f, 0f, i % 5 == 3 ? 24f : (i % 7 == 0 ? -9f : 0f));
+                }
+
+                for (int r = 0; r < 2; r++)
+                {
+                    GameObject rail = CreateBox(parent, "BrokenRail_" + side + "_" + r,
+                        new Vector3(side * 13.5f, 1.1f + r * 1.5f, -8f), new Vector3(15f, 0.09f, 0.09f), LastStandAssetFactory.Rust, false);
+                    rail.transform.localRotation = Quaternion.Euler(0f, 0f, r == 0 ? -2f : 4f);
+                }
+            }
+        }
+
+        static void CreateBanner(Transform parent)
+        {
+            GameObject branch = CreateCylinder(parent, "BannerBranch", new Vector3(9.5f, 7.4f, -10f),
+                new Vector3(0.12f, 3.2f, 0.12f), LastStandAssetFactory.Wood, false);
+            branch.transform.localRotation = Quaternion.Euler(18f, 0f, 72f);
+
+            for (int i = 0; i < 5; i++)
+            {
+                GameObject strip = CreateBox(parent, "TornBannerStrip_" + i,
+                    new Vector3(7.6f + i * 0.38f, 5.7f - (i % 2) * 0.25f, -10f),
+                    new Vector3(0.36f, 2.6f + (i % 3) * 0.6f, 0.05f), LastStandAssetFactory.TornCloth, false);
+                strip.transform.localRotation = Quaternion.Euler(0f, 0f, -4f + i * 3f);
+            }
+        }
+
+        static void CreateSky(Transform parent)
+        {
+            GameObject moon = CreatePrimitive(parent, "FullMoon", PrimitiveType.Sphere, new Vector3(-38f, 52f, 108f),
+                new Vector3(13f, 13f, 13f), LastStandAssetFactory.MoonGlow, false);
+            moon.transform.localRotation = Quaternion.Euler(0f, 0f, -12f);
+            CreatePrimitive(parent, "MoonHalo", PrimitiveType.Sphere, new Vector3(-38f, 52f, 107.5f),
+                new Vector3(30f, 30f, 30f), LastStandAssetFactory.MoonHalo, false);
+
+            System.Random random = new System.Random(441);
+            for (int i = 0; i < 16; i++)
+            {
+                float x = -90f + (float)random.NextDouble() * 180f;
+                float y = 32f + (float)random.NextDouble() * 36f;
+                float z = 88f + (float)random.NextDouble() * 18f;
+                GameObject cloud = CreatePrimitive(parent, "StormCloud_" + i.ToString("00"), PrimitiveType.Sphere,
+                    new Vector3(x, y, z), new Vector3(15f + (float)random.NextDouble() * 16f, 2.4f + (float)random.NextDouble() * 2f, 4f),
+                    LastStandAssetFactory.Cloud, false);
+                cloud.transform.localRotation = Quaternion.Euler(0f, 0f, (float)(random.NextDouble() * 14.0 - 7.0));
+                CreateBox(parent, "SilverCloudEdge_" + i.ToString("00"), new Vector3(x, y + 1.5f, z - 0.4f),
+                    new Vector3(13f + (float)random.NextDouble() * 12f, 0.16f, 0.2f), LastStandAssetFactory.CloudEdge, false);
+            }
+
+            Transform[] bats = new Transform[12];
+            for (int i = 0; i < bats.Length; i++)
+            {
+                GameObject bat = new GameObject("Bat_" + i.ToString("00"));
+                bat.transform.SetParent(parent, false);
+                bool aboveRoof = i >= 8;
+                bat.transform.position = aboveRoof
+                    ? new Vector3(-6f + i * 2.2f, 26f + (i % 3) * 3f, 44f)
+                    : new Vector3(12f + i * 3.1f, 38f + (i % 4) * 4f, 100f);
+
+                CreatePrimitive(bat.transform, "Body", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.5f, 0.2f, 0.22f), LastStandAssetFactory.Silhouette, false);
+                CreateBox(bat.transform, "Wing_L", new Vector3(-0.55f, 0f, 0f), new Vector3(1.1f, 0.035f, 0.42f), LastStandAssetFactory.Silhouette, false);
+                CreateBox(bat.transform, "Wing_R", new Vector3(0.55f, 0f, 0f), new Vector3(1.1f, 0.035f, 0.42f), LastStandAssetFactory.Silhouette, false);
+                bats[i] = bat.transform;
+            }
+
+            BatFlock flock = parent.gameObject.AddComponent<BatFlock>();
+            flock.bats = bats;
+            flock.speed = 0.9f;
+            flock.wingSpeed = 14f;
+        }
+
+        static void CreateFogBank(Transform parent, string name, Vector3 center, Vector3 size, int rate)
+        {
+            GameObject fog = new GameObject(name);
+            fog.transform.SetParent(parent, false);
+            fog.transform.position = center;
+
+            ParticleSystem particles = fog.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = particles.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 13f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.22f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.6f, 4.2f);
+            main.startColor = new Color(0.45f, 0.57f, 0.68f, 0.09f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 220;
+
+            ParticleSystem.EmissionModule emission = particles.emission;
+            emission.rateOverTime = new ParticleSystem.MinMaxCurve(rate);
+            ParticleSystem.ShapeModule shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = size;
+            ParticleSystem.VelocityOverLifetimeModule velocity = particles.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.x = new ParticleSystem.MinMaxCurve(-0.04f, 0.04f);
+            velocity.y = new ParticleSystem.MinMaxCurve(-0.01f, 0.03f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-0.03f, 0.03f);
+
+            ParticleSystemRenderer renderer = fog.GetComponent<ParticleSystemRenderer>();
+            renderer.material = LastStandAssetFactory.FogGlow;
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        }
+
+        static MansionDoor CreateMansion(Transform parent, out Transform exitPoint, out Transform playerStart)
+        {
+            GameObject start = new GameObject("ApproachPlayerStart");
+            start.transform.SetParent(parent, false);
+            start.transform.position = new Vector3(0f, 0.05f, -40f);
+            start.transform.rotation = Quaternion.identity;
+            playerStart = start.transform;
+
+            GameObject mansion = new GameObject("VictorianMansion");
+            mansion.transform.SetParent(parent, false);
+
+            CreateBox(mansion.transform, "GroundFloor", new Vector3(0f, -0.02f, 39f), new Vector3(27f, 0.1f, 27f), LastStandAssetFactory.ConcreteDark, true);
+            CreateBox(mansion.transform, "InteriorCeiling", new Vector3(0f, 9.9f, 39f), new Vector3(27f, 0.3f, 27f), LastStandAssetFactory.ConcreteDark, false);
+            CreateBox(mansion.transform, "FrontWall_L", new Vector3(-9.3f, 5f, 26f), new Vector3(9.4f, 10f, 0.6f), LastStandAssetFactory.Stone, true);
+            CreateBox(mansion.transform, "FrontWall_R", new Vector3(9.3f, 5f, 26f), new Vector3(9.4f, 10f, 0.6f), LastStandAssetFactory.Stone, true);
+            CreateBox(mansion.transform, "FrontLintel", new Vector3(0f, 7.75f, 26f), new Vector3(9.2f, 4.5f, 0.6f), LastStandAssetFactory.Stone, true);
+            CreateBox(mansion.transform, "BackWall", new Vector3(0f, 5f, 52f), new Vector3(28f, 10f, 0.6f), LastStandAssetFactory.Stone, true);
+            CreateBox(mansion.transform, "SideWall_L", new Vector3(-13.7f, 5f, 39f), new Vector3(0.6f, 10f, 26f), LastStandAssetFactory.Stone, true);
+            CreateBox(mansion.transform, "SideWall_R", new Vector3(13.7f, 5f, 39f), new Vector3(0.6f, 10f, 26f), LastStandAssetFactory.Stone, true);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GameObject roof = CreateBox(mansion.transform, "SteepRoof_" + side, new Vector3(side * 7.6f, 14f, 39f),
+                    new Vector3(17f, 0.6f, 28f), LastStandAssetFactory.Roof, false);
+                roof.transform.localRotation = Quaternion.Euler(0f, 0f, side * -25f);
+
+                GameObject gable = CreateBox(mansion.transform, "OrnateGable_" + side, new Vector3(side * 8.5f, 11.6f, 25.4f),
+                    new Vector3(6.4f, 0.45f, 1.2f), LastStandAssetFactory.Stone, false);
+                gable.transform.localRotation = Quaternion.Euler(0f, 0f, side * 27f);
+
+                for (int t = 0; t < 2; t++)
+                {
+                    float tx = side * (11.8f + t * 0.8f);
+                    float tz = t == 0 ? 30f : 47f;
+                    CreateCylinder(mansion.transform, "Turret_" + side + "_" + t, new Vector3(tx, 11f, tz),
+                        new Vector3(1.25f, 1.6f, 1.25f), LastStandAssetFactory.Stone, false);
+                    GameObject cap = CreateBox(mansion.transform, "TurretSpire_" + side + "_" + t, new Vector3(tx, 13.9f, tz),
+                        new Vector3(2.4f, 2.2f, 2.4f), LastStandAssetFactory.Roof, false);
+                    cap.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+                    CreateMansionWindow(mansion.transform, "TurretWindow_" + side + "_" + t, new Vector3(tx, 11.2f, tz - 1.28f), new Vector3(0.75f, 1.3f));
+                }
+
+                CreateBox(mansion.transform, "Chimney_" + side, new Vector3(side * 6.5f, 15f, 45f),
+                    new Vector3(1.6f, 7f, 1.6f), LastStandAssetFactory.Rust, false);
+                CreateBox(mansion.transform, "ChimneyCap_" + side, new Vector3(side * 6.5f, 18.6f, 45f),
+                    new Vector3(2f, 0.35f, 2f), LastStandAssetFactory.Stone, false);
+            }
+
+            // Central tower and pointed spire.
+            CreateBox(mansion.transform, "CentralTower", new Vector3(0f, 13f, 39f), new Vector3(4.4f, 8f, 4.4f), LastStandAssetFactory.Stone, false);
+            CreateBox(mansion.transform, "SpireBase", new Vector3(0f, 18.6f, 39f), new Vector3(3.1f, 2.4f, 3.1f), LastStandAssetFactory.Roof, false);
+            CreateBox(mansion.transform, "SpireMid", new Vector3(0f, 21f, 39f), new Vector3(2.1f, 2.6f, 2.1f), LastStandAssetFactory.Roof, false);
+            GameObject spireTop = CreateBox(mansion.transform, "SpirePoint", new Vector3(0f, 23.8f, 39f), new Vector3(1.2f, 3.2f, 1.2f), LastStandAssetFactory.Roof, false);
+            spireTop.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            CreateBox(mansion.transform, "Finial", new Vector3(0f, 26f, 39f), new Vector3(0.18f, 1.1f, 0.18f), LastStandAssetFactory.Metal, false);
+
+            CreateMansionWindow(mansion.transform, "GrandArchedWindow", new Vector3(0f, 7.9f, 25.62f), new Vector3(3.5f, 3.4f), true);
+            CreateMansionWindow(mansion.transform, "LowerWindow_L", new Vector3(-8f, 4.4f, 25.62f), new Vector3(1.9f, 2.7f));
+            CreateMansionWindow(mansion.transform, "LowerWindow_R", new Vector3(8f, 4.4f, 25.62f), new Vector3(1.9f, 2.7f));
+            CreateMansionWindow(mansion.transform, "UpperWindow_L", new Vector3(-5.3f, 8.2f, 25.62f), new Vector3(1.5f, 2.2f));
+            CreateMansionWindow(mansion.transform, "UpperWindow_R", new Vector3(5.3f, 8.2f, 25.62f), new Vector3(1.5f, 2.2f));
+
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject lightGo = new GameObject("WarmWindowLight_" + i);
+                lightGo.transform.SetParent(mansion.transform, false);
+                lightGo.transform.position = new Vector3(i < 2 ? -7f : 7f, 5.5f, 24.6f);
+                Light warm = lightGo.AddComponent<Light>();
+                warm.type = LightType.Point;
+                warm.color = new Color(1f, 0.66f, 0.28f);
+                warm.intensity = 3.6f;
+                warm.range = 13f;
+                warm.shadows = LightShadows.None;
+            }
+
+            // Weathering: vines and moss creep down the facade.
+            System.Random random = new System.Random(612);
+            for (int i = 0; i < 26; i++)
+            {
+                float x = (float)(random.NextDouble() * 25.0 - 12.5);
+                float y = (float)(random.NextDouble() * 8.5);
+                CreateBox(mansion.transform, "Vine_" + i.ToString("00"), new Vector3(x, y, 25.66f),
+                    new Vector3(0.06f + (float)random.NextDouble() * 0.12f, 0.7f + (float)random.NextDouble() * 2.2f, 0.05f),
+                    LastStandAssetFactory.Moss, false);
+            }
+
+            // Wooden balcony above the porch.
+            CreateBox(mansion.transform, "BalconyDeck", new Vector3(0f, 6.2f, 24.7f), new Vector3(9.4f, 0.25f, 2.4f), LastStandAssetFactory.Wood, false);
+            for (int i = -4; i <= 4; i++)
+                CreateBox(mansion.transform, "BalconyPost_" + i, new Vector3(i * 1.05f, 7f, 23.6f), new Vector3(0.13f, 1.5f, 0.13f), LastStandAssetFactory.Wood, false);
+            CreateBox(mansion.transform, "BalconyRail", new Vector3(0f, 7.75f, 23.6f), new Vector3(9.4f, 0.15f, 0.15f), LastStandAssetFactory.Wood, false);
+
+            // Grand arched wooden entrance with a hinged pivot; no teleport is used.
+            CreateBox(mansion.transform, "DoorFrame_L", new Vector3(-2.45f, 2.8f, 25.75f), new Vector3(0.45f, 5.8f, 0.6f), LastStandAssetFactory.Wood, false);
+            CreateBox(mansion.transform, "DoorFrame_R", new Vector3(2.45f, 2.8f, 25.75f), new Vector3(0.45f, 5.8f, 0.6f), LastStandAssetFactory.Wood, false);
+            CreateBox(mansion.transform, "DoorFrameTop", new Vector3(0f, 5.75f, 25.75f), new Vector3(5.35f, 0.55f, 0.6f), LastStandAssetFactory.Wood, false);
+
+            GameObject doorRoot = new GameObject("MansionDoor");
+            doorRoot.transform.SetParent(parent, false);
+            doorRoot.transform.position = new Vector3(0f, 0.05f, 26.1f);
+            MansionDoor door = doorRoot.AddComponent<MansionDoor>();
+            door.interactRadius = 5f;
+            door.openAngle = -105f;
+            door.openDuration = 3.2f;
+
+            GameObject pivot = new GameObject("DoorPivot");
+            pivot.transform.SetParent(doorRoot.transform, false);
+            pivot.transform.localPosition = new Vector3(-2.15f, 0f, 0f);
+            door.doorPivot = pivot.transform;
+
+            CreateBox(pivot.transform, "DoorLeaf", new Vector3(2.15f, 2.7f, 0f), new Vector3(4.3f, 5.4f, 0.3f), LastStandAssetFactory.Wood, true);
+            for (int p = 0; p < 2; p++)
+            {
+                float py = 1.5f + p * 2.4f;
+                CreateBox(pivot.transform, "CarvedPanel_" + p, new Vector3(2.15f, py, -0.17f), new Vector3(3.3f, 1.8f, 0.06f), LastStandAssetFactory.Roof, false);
+            }
+            CreatePrimitive(pivot.transform, "DoorKnocker", PrimitiveType.Sphere, new Vector3(3.7f, 2.8f, -0.23f),
+                new Vector3(0.18f, 0.18f, 0.12f), LastStandAssetFactory.Metal, false);
+
+            CreateLantern(mansion.transform, new Vector3(2.9f, 4.2f, 24.9f));
+
+            for (int s = 0; s < 3; s++)
+                CreateBox(mansion.transform, "StoneStep_" + s, new Vector3(0f, 0.04f - s * 0.035f, 24.6f - s * 0.85f),
+                    new Vector3(6.6f + s * 0.5f, 0.14f, 1.3f), LastStandAssetFactory.Stone, true);
+
+            GameObject exit = new GameObject("MansionExitPoint");
+            exit.transform.SetParent(parent, false);
+            exit.transform.position = new Vector3(0f, 0.05f, 30f);
+            exitPoint = exit.transform;
+
+            // Interior hall is dark and readable without another gameplay system.
+            CreateBox(mansion.transform, "InteriorRunner", new Vector3(0f, 0.05f, 39f), new Vector3(4.2f, 0.04f, 24f), LastStandAssetFactory.ConcreteDark, false);
+            for (int i = 0; i < 4; i++)
+            {
+                CreateBox(mansion.transform, "HallPillar_L_" + i, new Vector3(-6f, 4.8f, 32f + i * 5f), new Vector3(0.7f, 9.6f, 0.7f), LastStandAssetFactory.Stone, false);
+                CreateBox(mansion.transform, "HallPillar_R_" + i, new Vector3(6f, 4.8f, 32f + i * 5f), new Vector3(0.7f, 9.6f, 0.7f), LastStandAssetFactory.Stone, false);
+            }
+            CreateLantern(mansion.transform, new Vector3(0f, 5.5f, 43f));
+
+            return door;
+        }
+
+        static void CreateMansionWindow(Transform parent, string name, Vector3 position, Vector2 size, bool arched = false)
+        {
+            CreateBox(parent, name + "_Pane", position, new Vector3(size.x, size.y, 0.12f), LastStandAssetFactory.LampGlow, false);
+            CreateBox(parent, name + "_FrameTop", position + new Vector3(0f, size.y * 0.5f, -0.03f), new Vector3(size.x + 0.3f, 0.18f, 0.18f), LastStandAssetFactory.Wood, false);
+            CreateBox(parent, name + "_FrameBottom", position + new Vector3(0f, -size.y * 0.5f, -0.03f), new Vector3(size.x + 0.3f, 0.18f, 0.18f), LastStandAssetFactory.Wood, false);
+            CreateBox(parent, name + "_FrameL", position + new Vector3(-size.x * 0.5f, 0f, -0.03f), new Vector3(0.18f, size.y, 0.18f), LastStandAssetFactory.Wood, false);
+            CreateBox(parent, name + "_FrameR", position + new Vector3(size.x * 0.5f, 0f, -0.03f), new Vector3(0.18f, size.y, 0.18f), LastStandAssetFactory.Wood, false);
+
+            if (arched)
+            {
+                GameObject arch = CreateCylinder(parent, name + "_Arch", position + new Vector3(0f, size.y * 0.5f, 0f),
+                    new Vector3(size.x * 0.5f, 0.06f, size.x * 0.5f), LastStandAssetFactory.LampGlow, false);
+                arch.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            }
+        }
+
+        static void CreateLantern(Transform parent, Vector3 position)
+        {
+            GameObject lantern = new GameObject("AmberLantern");
+            lantern.transform.SetParent(parent, false);
+            lantern.transform.position = position;
+            CreateBox(lantern.transform, "Bracket", new Vector3(0f, 0.25f, 0.1f), new Vector3(0.12f, 0.6f, 0.12f), LastStandAssetFactory.Metal, false);
+            CreateBox(lantern.transform, "Housing", Vector3.zero, new Vector3(0.42f, 0.62f, 0.42f), LastStandAssetFactory.Metal, false);
+            CreatePrimitive(lantern.transform, "Glow", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.3f, 0.42f, 0.3f), LastStandAssetFactory.LampGlow, false);
+
+            Light light = lantern.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.67f, 0.29f);
+            light.intensity = 5.4f;
+            light.range = 14f;
+            light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.72f;
         }
 
         static void CreateRack(Transform parent, Vector3 position, float yaw)
@@ -576,6 +1006,9 @@ namespace LastStand.Editor
             manager.zombieAttack = LastStandAssetFactory.ZombieAttack;
             manager.pickup = LastStandAssetFactory.Pickup;
             manager.uiClick = LastStandAssetFactory.UiClick;
+            manager.wind = LastStandAssetFactory.Wind;
+            manager.doorCreak = LastStandAssetFactory.DoorCreak;
+            manager.thunder = LastStandAssetFactory.Thunder;
             return manager;
         }
 
@@ -597,6 +1030,9 @@ namespace LastStand.Editor
             slots.clothMaterial = LastStandAssetFactory.Cloth;
             slots.skinMaterial = LastStandAssetFactory.Skin;
             slots.bloodMaterial = LastStandAssetFactory.Blood;
+            slots.stoneMaterial = LastStandAssetFactory.Stone;
+            slots.mudMaterial = LastStandAssetFactory.Mud;
+            slots.mossMaterial = LastStandAssetFactory.Moss;
             slots.heartbeat = LastStandAssetFactory.Heartbeat;
             slots.growl = LastStandAssetFactory.Growl;
             slots.stinger = LastStandAssetFactory.Stinger;
@@ -608,6 +1044,9 @@ namespace LastStand.Editor
             slots.zombieAttack = LastStandAssetFactory.ZombieAttack;
             slots.pickup = LastStandAssetFactory.Pickup;
             slots.uiClick = LastStandAssetFactory.UiClick;
+            slots.wind = LastStandAssetFactory.Wind;
+            slots.doorCreak = LastStandAssetFactory.DoorCreak;
+            slots.thunder = LastStandAssetFactory.Thunder;
             return slots;
         }
 
@@ -710,32 +1149,67 @@ namespace LastStand.Editor
             vignette.raycastTarget = false;
             hud.damageVignette = vignette;
 
-            hud.healthText = CreateText(hudRoot.transform, "Health", "100 <size=55%>/ 100</size>",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(54f, 52f), new Vector2(420f, 72f), 44f, bone, TextAlignmentOptions.Left, font, FontStyles.Bold);
-            hud.ammoText = CreateText(hudRoot.transform, "Ammo", "30 / 180",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-54f, 52f), new Vector2(420f, 72f), 44f, bone, TextAlignmentOptions.Right, font, FontStyles.Bold);
+            // Health cluster: red medical cross and segmented-looking bar, upper left.
+            CreateImage(hudRoot.transform, "HealthCrossH", new Color(0.66f, 0.045f, 0.035f, 0.96f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(52f, -52f), new Vector2(36f, 12f));
+            CreateImage(hudRoot.transform, "HealthCrossV", new Color(0.66f, 0.045f, 0.035f, 0.96f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(52f, -52f), new Vector2(12f, 36f));
+            GameObject healthBarBg = CreateImage(hudRoot.transform, "HealthBar", new Color(0.06f, 0.07f, 0.065f, 0.82f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(84f, -52f), new Vector2(300f, 18f));
+            GameObject healthFill = CreateImage(healthBarBg.transform, "Fill", new Color(0.62f, 0.052f, 0.04f, 1f),
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Image healthFillImage = healthFill.GetComponent<Image>();
+            healthFillImage.type = Image.Type.Filled;
+            healthFillImage.fillMethod = Image.FillMethod.Horizontal;
+            healthFillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+            hud.healthBarFill = healthFillImage;
+
+            hud.healthText = CreateText(hudRoot.transform, "Health", "100 / 100",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(84f, -78f), new Vector2(300f, 44f), 30f,
+                bone, TextAlignmentOptions.Left, font, FontStyles.Bold);
+            hud.sprintText = CreateText(hudRoot.transform, "Sprint", "WALK",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(84f, -118f), new Vector2(300f, 30f), 20f,
+                new Color(0.62f, 0.64f, 0.6f, 0.7f), TextAlignmentOptions.Left, font, FontStyles.Bold);
+            hud.torchText = CreateText(hudRoot.transform, "Torch", "F  TORCH  ON",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(84f, -150f), new Vector2(300f, 30f), 18f,
+                new Color(0.79f, 0.76f, 0.57f, 0.85f), TextAlignmentOptions.Left, font, FontStyles.Bold);
+
+            CreateImage(hudRoot.transform, "AmmoPlate", new Color(0.02f, 0.025f, 0.025f, 0.68f),
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-54f, 54f), new Vector2(360f, 92f));
+            hud.ammoText = CreateText(hudRoot.transform, "Ammo", "30 / 120",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-76f, 54f), new Vector2(316f, 56f), 36f,
+                bone, TextAlignmentOptions.Right, font, FontStyles.Bold);
+            hud.grenadeText = CreateText(hudRoot.transform, "Grenade", "G  03",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-76f, 112f), new Vector2(240f, 28f), 19f,
+                dimBone, TextAlignmentOptions.Right, font, FontStyles.Bold);
+
             hud.waveText = CreateText(hudRoot.transform, "Wave", "WAVE 00 / 03",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(520f, 54f), 30f, dimBone, TextAlignmentOptions.Center, font, FontStyles.Bold);
-            hud.timerText = CreateText(hudRoot.transform, "Timer", "00:00",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(260f, 46f), 26f, dimBone, TextAlignmentOptions.Center, font);
+            hud.timerText = CreateText(hudRoot.transform, "Timer", "00:00:00",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-130f, -54f), new Vector2(220f, 46f), 28f,
+                bone, TextAlignmentOptions.Right, font, FontStyles.Bold);
             hud.killsText = CreateText(hudRoot.transform, "Kills", "KILLS 00",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-54f, -50f), new Vector2(320f, 46f), 24f, dimBone, TextAlignmentOptions.Right, font);
-            CreateText(hudRoot.transform, "PauseHint", "ESC / P   PAUSE",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-54f, -94f), new Vector2(320f, 38f), 20f,
-                new Color(0.6f, 0.6f, 0.56f, 0.8f), TextAlignmentOptions.Right, font, FontStyles.Bold);
-            hud.objectiveText = CreateText(hudRoot.transform, "Objective", "HOLD THE WAREHOUSE",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 148f), new Vector2(820f, 44f), 24f, new Color(0.6f, 0.58f, 0.52f), TextAlignmentOptions.Center, font);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-130f, -98f), new Vector2(220f, 40f), 21f, dimBone, TextAlignmentOptions.Right, font);
+            hud.objectiveText = CreateText(hudRoot.transform, "Objective", "REACH THE MANSION",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 238f), new Vector2(820f, 44f),
+                24f, new Color(0.6f, 0.58f, 0.52f), TextAlignmentOptions.Center, font);
             hud.pickupText = CreateText(hudRoot.transform, "Pickup", string.Empty,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -92f), new Vector2(520f, 42f), 26f, Color.clear, TextAlignmentOptions.Center, font, FontStyles.Bold);
             hud.reloadText = CreateText(hudRoot.transform, "Reload", string.Empty,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -138f), new Vector2(520f, 42f), 24f, Color.clear, TextAlignmentOptions.Center, font);
-            hud.torchText = CreateText(hudRoot.transform, "Torch", "F  TORCH  ON",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(54f, 126f), new Vector2(420f, 34f), 21f,
-                new Color(0.79f, 0.76f, 0.57f, 0.85f), TextAlignmentOptions.Left, font, FontStyles.Bold);
             CreateText(hudRoot.transform, "Crosshair", "+", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(50f, 50f), 30f, new Color(0.72f, 0.76f, 0.72f, 0.75f), TextAlignmentOptions.Center, font);
             hud.hitmarkerText = CreateText(hudRoot.transform, "Hitmarker", "x", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(50f, 50f), 38f, new Color(0.86f, 0.9f, 0.88f, 0f), TextAlignmentOptions.Center, font, FontStyles.Bold);
+
+            // Bottom-centre door prompt.
+            GameObject promptBox = CreateImage(hudRoot.transform, "InteractPrompt", new Color(0.025f, 0.03f, 0.028f, 0.86f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 158f), new Vector2(560f, 68f));
+            hud.interactPromptBox = promptBox;
+            hud.interactText = CreateText(promptBox.transform, "PromptText", "Press E to Open Door",
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, 25f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            promptBox.SetActive(false);
+
             hudRoot.SetActive(false);
 
             uiManager = canvasGo.AddComponent<UIManager>();
@@ -743,6 +1217,72 @@ namespace LastStand.Editor
             ui.gameManager = gameManager;
             ui.fadeOverlay = fadeGroup;
             ui.fadeImage = fadeGo.GetComponent<Image>();
+
+            // HUD pause / skip buttons. Persistent listeners keep them alive in players.
+            GameObject pauseGo = CreateImage(hudRoot.transform, "Button_PAUSE", new Color(0.04f, 0.045f, 0.045f, 0.88f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-42f, -42f), new Vector2(64f, 64f));
+            pauseGo.GetComponent<Image>().raycastTarget = true;
+            Button pauseButton = pauseGo.AddComponent<Button>();
+            UnityEventTools.AddPersistentListener(pauseButton.onClick, ui.PauseGame);
+            CreateText(pauseGo.transform, "Label", "II", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                27f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            hud.pauseButton = pauseGo;
+
+            GameObject skipGo = CreateImage(hudRoot.transform, "Button_SKIP", new Color(0.05f, 0.055f, 0.05f, 0.88f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-126f, -144f), new Vector2(140f, 52f));
+            skipGo.GetComponent<Image>().raycastTarget = true;
+            Button skipButton = skipGo.AddComponent<Button>();
+            UnityEventTools.AddPersistentListener(skipButton.onClick, ui.SkipApproach);
+            CreateText(skipGo.transform, "Label", "SKIP", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                21f, dimBone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            hud.skipButton = skipGo;
+            skipGo.SetActive(false);
+
+            // Touch controls feed the same PlayerController / WeaponController as keyboard and mouse.
+            GameObject mobileVisuals = new GameObject("MobileVisuals", typeof(RectTransform));
+            mobileVisuals.transform.SetParent(hudRoot.transform, false);
+            Stretch(mobileVisuals.GetComponent<RectTransform>());
+            MobileControls mobileControls = hudRoot.AddComponent<MobileControls>();
+            mobileControls.controlsRoot = mobileVisuals;
+
+            GameObject lookPad = CreateImage(mobileVisuals.transform, "LookPad", new Color(0f, 0f, 0f, 0.001f),
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            lookPad.GetComponent<Image>().raycastTarget = true;
+            lookPad.AddComponent<MobileLookPad>();
+
+            GameObject joystick = CreateImage(mobileVisuals.transform, "MoveJoystick", new Color(0.06f, 0.07f, 0.065f, 0.32f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(152f, 182f), new Vector2(196f, 196f));
+            joystick.GetComponent<Image>().raycastTarget = true;
+            GameObject knob = CreateImage(joystick.transform, "Knob", new Color(0.46f, 0.49f, 0.46f, 0.68f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(82f, 82f));
+            MobileJoystick joystickComponent = joystick.AddComponent<MobileJoystick>();
+            joystickComponent.knob = knob.GetComponent<RectTransform>();
+            joystickComponent.radius = 78f;
+
+            GameObject mobileFire = CreateMobileButton(mobileVisuals.transform, "MobileFire", "FIRE",
+                new Vector2(1f, 0f), new Vector2(-118f, 158f), new Vector2(160f, 160f), new Color(0.26f, 0.055f, 0.04f, 0.76f));
+            mobileFire.AddComponent<MobileHoldButton>().action = MobileHoldAction.Fire;
+            GameObject mobileAim = CreateMobileButton(mobileVisuals.transform, "MobileAim", "AIM",
+                new Vector2(1f, 0f), new Vector2(-300f, 282f), new Vector2(112f, 112f), new Color(0.07f, 0.09f, 0.09f, 0.74f));
+            mobileAim.AddComponent<MobileHoldButton>().action = MobileHoldAction.Aim;
+            GameObject mobileSprint = CreateMobileButton(mobileVisuals.transform, "MobileSprint", "RUN",
+                new Vector2(0f, 0f), new Vector2(306f, 292f), new Vector2(116f, 116f), new Color(0.07f, 0.09f, 0.09f, 0.74f));
+            mobileSprint.AddComponent<MobileHoldButton>().action = MobileHoldAction.Sprint;
+            GameObject mobileCrouch = CreateMobileButton(mobileVisuals.transform, "MobileCrouch", "CROUCH",
+                new Vector2(0.5f, 0f), new Vector2(0f, 62f), new Vector2(128f, 92f), new Color(0.07f, 0.09f, 0.09f, 0.74f));
+            mobileCrouch.AddComponent<MobileHoldButton>().action = MobileHoldAction.Crouch;
+            GameObject mobileReload = CreateMobileButton(mobileVisuals.transform, "MobileReload", "R",
+                new Vector2(1f, 0f), new Vector2(-326f, 138f), new Vector2(96f, 96f), new Color(0.07f, 0.09f, 0.09f, 0.74f));
+            mobileReload.AddComponent<MobileTapButton>().action = MobileTapAction.Reload;
+            GameObject mobileGrenade = CreateMobileButton(mobileVisuals.transform, "MobileGrenade", "G",
+                new Vector2(1f, 0.5f), new Vector2(-54f, -20f), new Vector2(100f, 100f), new Color(0.1f, 0.08f, 0.05f, 0.74f));
+            mobileGrenade.AddComponent<MobileTapButton>().action = MobileTapAction.Grenade;
+            GameObject mobileInteract = CreateMobileButton(mobileVisuals.transform, "MobileInteract", "OPEN DOOR",
+                new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(220f, 72f), new Color(0.11f, 0.1f, 0.075f, 0.86f));
+            mobileInteract.AddComponent<MobileTapButton>().action = MobileTapAction.Interact;
+            hud.mobileInteractButton = mobileInteract;
+            mobileInteract.SetActive(false);
+            mobileVisuals.SetActive(false);
 
             // Home.
             GameObject home = CreatePanel(canvasGo.transform, "HomePanel", new Color(0f, 0f, 0f, 0.38f));
@@ -886,6 +1426,17 @@ namespace LastStand.Editor
             return button;
         }
 
+        static GameObject CreateMobileButton(Transform parent, string name, string label, Vector2 anchor,
+            Vector2 position, Vector2 size, Color color)
+        {
+            GameObject go = CreateImage(parent, name, color, anchor, anchor, position, size);
+            go.GetComponent<Image>().raycastTarget = true;
+            CreateText(go.transform, "Label", label, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
+                22f, new Color(0.86f, 0.85f, 0.78f, 0.92f), TextAlignmentOptions.Center,
+                LastStandAssetFactory.Font, FontStyles.Bold);
+            return go;
+        }
+
         static Slider CreateSlider(Transform parent, string name, Vector2 position, float value)
         {
             GameObject go = new GameObject(name, typeof(RectTransform));
@@ -975,15 +1526,22 @@ namespace LastStand.Editor
             string content =
                 "# LAST STAND\n\n" +
                 "Playable survival-horror FPS. Build the scene with **Last Stand > Build Playable Scene**.\n\n" +
+                "## Flow\n" +
+                "START drops you into a playable moonlit jungle road. Walk to the mansion, press E at the\n" +
+                "grand wooden door, wait for the slow creak, then walk through the entrance. The approach\n" +
+                "clock resets when the warehouse fight begins. SKIP jumps straight to the fight.\n\n" +
                 "## Controls\n" +
-                "- WASD move, Shift sprint, C crouch\n" +
-                "- Mouse look, left click fire, right click aim, R reload\n" +
+                "- WASD move, Shift sprint, C / Ctrl crouch\n" +
+                "- Mouse look, left click fire, right click aim, R reload, G grenade\n" +
                 "- F toggle the handheld torch\n" +
-                "- Esc or P pause (on-screen PAUSE hint in the HUD)\n" +
+                "- E open the mansion door\n" +
+                "- Esc or P pause; the square HUD button also pauses\n" +
+                "- Mobile: left joystick, drag to look, FIRE / AIM / RUN / CROUCH / R / G / OPEN DOOR\n" +
                 "- Settings: FULLSCREEN toggle (saved between runs)\n\n" +
                 "## Swapping in realistic assets\n" +
                 "Select `SYSTEMS/AssetSwapSlots` and drop in your FBX/GLB prefabs, textures and audio.\n" +
                 "Four infected slots are supported: regular, fast/thin, heavy/bulky and female.\n" +
+                "Approach slots cover stone, mud, moss, wind, door creak and thunder.\n" +
                 "Each slot expects a humanoid root with a capsule collider. If you supply a humanoid Animator Controller,\n" +
                 "the procedural placeholder motion is disabled automatically.\n\n" +
                 "All existing models, textures and sounds are deliberately placeholder slots. Replace them with\n" +
@@ -991,7 +1549,7 @@ namespace LastStand.Editor
                 "## Waves\n" +
                 "1. 3 slow infected\n" +
                 "2. 5 faster infected\n" +
-                "3. 8 aggressive mixed infected\n\n" +
+                "3. 10 aggressive mixed infected\n\n" +
                 "Survive all three waves for SURVIVOR. Death shows GAME OVER with stats and restart.\n";
             File.WriteAllText(path, content);
             AssetDatabase.ImportAsset("Assets/LastStand/README.md", ImportAssetOptions.ForceSynchronousImport);

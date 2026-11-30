@@ -5,6 +5,7 @@ namespace LastStand
     public enum GameState
     {
         Home,
+        Approach,
         Playing,
         Paused,
         Victory,

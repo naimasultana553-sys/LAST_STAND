@@ -5,8 +5,8 @@ using UnityEngine.InputSystem;
 namespace LastStand
 {
     /// <summary>
-    /// Service rifle viewmodel and hitscan combat. Placeholder geometry is driven by the same
-    /// recoil, ADS and reload logic that a realistic rifle model would use.
+    /// Service rifle viewmodel and hitscan combat. The same controller is used in the
+    /// mansion approach and in the warehouse wave fight — no second weapon system.
     /// </summary>
     public class WeaponController : MonoBehaviour
     {
@@ -22,10 +22,12 @@ namespace LastStand
         public ParticleSystem muzzleFlash;
         public GameObject impactPrefab;
         public ParticleSystem bloodBurst;
+        public Material grenadeMaterial;
 
         [Header("Weapon tuning")]
         public int magazineSize = 30;
-        public int startingReserve = 180;
+        public int startingReserve = 120;
+        public int startingGrenades = 3;
         public int damage = 34;
         public int headshotDamage = 100;
         public float fireInterval = 0.11f;
@@ -41,6 +43,7 @@ namespace LastStand
 
         int ammoInMagazine;
         int reserveAmmo;
+        int grenadesRemaining;
         float nextFireTime;
         float muzzleTimer;
         bool reloading;
@@ -54,13 +57,19 @@ namespace LastStand
 
         public int AmmoInMagazine => ammoInMagazine;
         public int ReserveAmmo => reserveAmmo;
+        public int GrenadesRemaining => grenadesRemaining;
         public bool IsReloading => reloading;
         public string AmmoText => ammoInMagazine.ToString("00") + " / " + reserveAmmo.ToString("000");
+
+        bool CanFight => gameManager != null &&
+            (gameManager.State == GameState.Playing || gameManager.State == GameState.Approach) &&
+            player != null && player.IsAlive;
 
         void Awake()
         {
             ammoInMagazine = magazineSize;
             reserveAmmo = startingReserve;
+            grenadesRemaining = startingGrenades;
         }
 
         void Start()
@@ -81,20 +90,29 @@ namespace LastStand
             UpdateMuzzleFlash();
             UpdateViewmodel();
 
-            if (gameManager == null || gameManager.State != GameState.Playing || player == null || !player.IsAlive)
+            if (!CanFight)
                 return;
 
-            bool ads = Mouse.current != null && Mouse.current.rightButton.isPressed;
-            aiming = ads && !reloading;
+            bool mouseAim = Mouse.current != null && Mouse.current.rightButton.isPressed;
+            bool virtualAim = VirtualInput.Enabled && VirtualInput.AimHeld;
+            aiming = (mouseAim || virtualAim) && !reloading;
             if (fpsCamera != null)
                 fpsCamera.fieldOfView = Mathf.Lerp(fpsCamera.fieldOfView, aiming ? adsFov : hipFov, 12f * Time.deltaTime);
 
-            if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+            bool keyboardReload = Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame;
+            bool virtualReload = VirtualInput.Enabled && VirtualInput.ConsumeReload();
+            if (keyboardReload || virtualReload)
                 Reload();
 
-            bool trigger = Mouse.current != null && Mouse.current.leftButton.isPressed;
+            bool trigger = (Mouse.current != null && Mouse.current.leftButton.isPressed) ||
+                           (VirtualInput.Enabled && VirtualInput.FireHeld);
             if (trigger && Time.time >= nextFireTime)
                 TryShoot();
+
+            bool virtualGrenade = VirtualInput.Enabled && VirtualInput.ConsumeGrenade();
+            bool keyboardGrenade = Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame;
+            if (virtualGrenade || keyboardGrenade)
+                ThrowGrenade();
         }
 
         void UpdateViewmodel()
@@ -141,7 +159,7 @@ namespace LastStand
                     Reload();
                 return false;
             }
-            if (gameManager == null || gameManager.State != GameState.Playing)
+            if (!CanFight)
                 return false;
 
             nextFireTime = Time.time + fireInterval;
@@ -205,11 +223,6 @@ namespace LastStand
         {
             recoilOffset += new Vector3(Random.Range(-0.012f, 0.012f), 0.028f, -0.055f);
             recoilRotation += new Vector3(-2.4f, Random.Range(-0.8f, 0.8f), 0f);
-            if (player != null)
-            {
-                // A subtle whole-camera kick is handled by the player's camera shake on damage;
-                // the rifle itself carries the recoil so ADS stays readable.
-            }
         }
 
         void FlashMuzzle()
@@ -226,7 +239,7 @@ namespace LastStand
 
         public void Reload()
         {
-            if (reloading || ammoInMagazine >= magazineSize || reserveAmmo <= 0)
+            if (!CanFight || reloading || ammoInMagazine >= magazineSize || reserveAmmo <= 0)
                 return;
             reloadRoutine = StartCoroutine(ReloadRoutine());
         }
@@ -268,11 +281,64 @@ namespace LastStand
             if (hud != null) hud.SetReloading(false);
         }
 
+        public void ThrowGrenade()
+        {
+            if (!CanFight || grenadesRemaining <= 0 || fpsCamera == null)
+                return;
+
+            grenadesRemaining--;
+            GameObject grenade = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            grenade.name = "Grenade";
+            grenade.transform.position = fpsCamera.transform.position + fpsCamera.transform.forward * 0.6f;
+            grenade.transform.localScale = Vector3.one * 0.14f;
+            if (grenadeMaterial != null)
+            {
+                Renderer renderer = grenade.GetComponent<Renderer>();
+                if (renderer != null) renderer.sharedMaterial = grenadeMaterial;
+            }
+
+            Rigidbody body = grenade.AddComponent<Rigidbody>();
+            body.mass = 0.45f;
+            body.velocity = fpsCamera.transform.forward * 15f + Vector3.up * 4.5f;
+            body.angularVelocity = Random.insideUnitSphere * 8f;
+            StartCoroutine(Detonate(grenade, 1.85f));
+            if (hud != null) hud.SetGrenades(grenadesRemaining);
+        }
+
+        IEnumerator Detonate(GameObject grenade, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+
+            Vector3 point = grenade != null ? grenade.transform.position : transform.position;
+            if (grenade != null) Destroy(grenade);
+
+            if (audioManager != null) audioManager.PlayGrenade();
+            if (impactPrefab != null)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    Vector3 offset = Random.insideUnitSphere * 1.4f;
+                    GameObject burst = Instantiate(impactPrefab, point + offset, Random.rotation);
+                    Destroy(burst, 1.1f);
+                }
+            }
+
+            Zombie[] zombies = FindObjectsByType<Zombie>(FindObjectsSortMode.None);
+            foreach (Zombie zombie in zombies)
+            {
+                if (zombie == null || zombie.IsDead) continue;
+                float distance = Vector3.Distance(zombie.transform.position, point);
+                if (distance <= 6.5f)
+                    zombie.TakeDamage(Mathf.RoundToInt(Mathf.Lerp(160f, 40f, distance / 6.5f)), point, false);
+            }
+        }
+
         public void ResetWeapon()
         {
             CancelReload();
             ammoInMagazine = magazineSize;
             reserveAmmo = startingReserve;
+            grenadesRemaining = startingGrenades;
             nextFireTime = 0f;
             aiming = false;
             recoilOffset = Vector3.zero;
@@ -281,6 +347,7 @@ namespace LastStand
             if (hud != null)
             {
                 hud.SetAmmo(AmmoText);
+                hud.SetGrenades(grenadesRemaining);
                 hud.SetReloading(false);
             }
         }

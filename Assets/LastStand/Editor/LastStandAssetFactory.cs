@@ -59,6 +59,19 @@ namespace LastStand.Editor
         public static Material LampGlow;
         public static Material Glass;
 
+        // Mansion approach palette: cold moonlight, wet earth, old stone and warm windows.
+        public static Material Stone;
+        public static Material Moss;
+        public static Material Mud;
+        public static Material Ground;
+        public static Material Roof;
+        public static Material Puddle;
+        public static Material Cloud;
+        public static Material CloudEdge;
+        public static Material MoonGlow;
+        public static Material MoonHalo;
+        public static Material FogGlow;
+
         // Reference-spec palette: gritty male infected, khaki tee, olive jeans, cyan eye glow.
         public static Material SpecSkin;
         public static Material SpecSkinShadow;
@@ -80,6 +93,7 @@ namespace LastStand.Editor
 
         public static TMP_FontAsset Font;
         public static VolumeProfile VolumeProfile;
+        public static VolumeProfile ApproachVolumeProfile;
 
         public static AudioClip Heartbeat;
         public static AudioClip Growl;
@@ -92,6 +106,9 @@ namespace LastStand.Editor
         public static AudioClip ZombieAttack;
         public static AudioClip Pickup;
         public static AudioClip UiClick;
+        public static AudioClip Wind;
+        public static AudioClip DoorCreak;
+        public static AudioClip Thunder;
 
         public static GameObject ZombieRegular;
         public static GameObject ZombieRunner;
@@ -113,6 +130,7 @@ namespace LastStand.Editor
             CreateMaterials();
             Font = CreateFont();
             VolumeProfile = CreateVolumeProfile();
+            ApproachVolumeProfile = CreateApproachVolumeProfile();
             CreateAudio();
             BloodDecal = CreateBloodDecalPrefab();
             Impact = CreateImpactPrefab();
@@ -385,6 +403,18 @@ namespace LastStand.Editor
             Muzzle = CreateParticlesMaterial(Materials + "/M_MuzzleFlash.mat", new Color(1f, 0.58f, 0.18f, 0.95f));
             Dust = CreateParticlesMaterial(Materials + "/M_Dust.mat", new Color(0.55f, 0.56f, 0.5f, 0.12f));
             BloodParticle = CreateParticlesMaterial(Materials + "/M_BloodParticles.mat", new Color(0.52f, 0.018f, 0.012f, 0.92f));
+
+            Stone = CreateLit(Materials + "/M_ApproachStone.mat", new Color(0.24f, 0.26f, 0.27f), 0f, 0.2f, concreteTex, concreteNormal, new Vector2(3f, 3f));
+            Moss = CreateLit(Materials + "/M_ApproachMoss.mat", new Color(0.09f, 0.15f, 0.095f), 0f, 0.12f, concreteTex, null, new Vector2(3f, 3f));
+            Mud = CreateLit(Materials + "/M_ApproachMud.mat", new Color(0.16f, 0.125f, 0.095f), 0f, 0.3f, concreteTex, concreteNormal, new Vector2(5f, 5f));
+            Ground = CreateLit(Materials + "/M_ApproachGround.mat", new Color(0.055f, 0.075f, 0.05f), 0f, 0.16f, concreteTex, null, new Vector2(8f, 8f));
+            Roof = CreateLit(Materials + "/M_ApproachRoof.mat", new Color(0.045f, 0.055f, 0.07f), 0.05f, 0.24f, concreteTex, concreteNormal, new Vector2(4f, 4f));
+            Puddle = CreateLit(Materials + "/M_ApproachPuddle.mat", new Color(0.06f, 0.09f, 0.11f), 0.35f, 0.92f, null, null, Vector2.one);
+            Cloud = CreateLit(Materials + "/M_ApproachCloud.mat", new Color(0.018f, 0.024f, 0.045f), 0f, 0.08f, null, null, Vector2.one);
+            CloudEdge = CreateEmissive(Materials + "/M_ApproachCloudEdge.mat", new Color(0.42f, 0.52f, 0.68f), 0.28f);
+            MoonGlow = CreateEmissive(Materials + "/M_ApproachMoon.mat", new Color(0.86f, 0.9f, 1f), 4.8f);
+            MoonHalo = CreateParticlesMaterial(Materials + "/M_ApproachMoonHalo.mat", new Color(0.62f, 0.72f, 0.95f, 0.075f));
+            FogGlow = CreateParticlesMaterial(Materials + "/M_ApproachFog.mat", new Color(0.46f, 0.58f, 0.7f, 0.085f));
         }
 
         static Color Hex(string value)
@@ -504,6 +534,42 @@ namespace LastStand.Editor
             return AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
         }
 
+        static VolumeProfile CreateApproachVolumeProfile()
+        {
+            string path = Settings + "/LastStandApproachVolume.asset";
+            Delete(path);
+            VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = "LastStandApproachVolume";
+
+            Bloom bloom = profile.Add<Bloom>(true);
+            bloom.intensity.Override(0.68f);
+            bloom.threshold.Override(0.82f);
+            bloom.scatter.Override(0.72f);
+
+            Vignette vignette = profile.Add<Vignette>(true);
+            vignette.color.Override(new Color(0.008f, 0.014f, 0.03f));
+            vignette.intensity.Override(0.44f);
+            vignette.smoothness.Override(0.6f);
+
+            ColorAdjustments color = profile.Add<ColorAdjustments>(true);
+            color.postExposure.Override(0.08f);
+            color.contrast.Override(18f);
+            color.saturation.Override(-30f);
+            color.colorFilter.Override(new Color(0.74f, 0.84f, 1f));
+
+            FilmGrain grain = profile.Add<FilmGrain>(true);
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.38f);
+            grain.response.Override(0.75f);
+
+            Tonemapping tonemapping = profile.Add<Tonemapping>(true);
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            AssetDatabase.CreateAsset(profile, path);
+            AssetDatabase.SaveAssets();
+            return AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+        }
+
         // ---------------------------------------------------------------- audio
 
         static void CreateAudio()
@@ -519,6 +585,9 @@ namespace LastStand.Editor
             ZombieAttack = WriteClip("ZombieAttack.wav", SynthZombieAttack(22050), 22050);
             Pickup = WriteClip("Pickup.wav", SynthPickup(22050), 22050);
             UiClick = WriteClip("UiClick.wav", SynthClick(22050), 22050);
+            Wind = WriteClip("Wind.wav", SynthWind(22050), 22050);
+            DoorCreak = WriteClip("DoorCreak.wav", SynthDoorCreak(22050), 22050);
+            Thunder = WriteClip("Thunder.wav", SynthThunder(22050), 22050);
         }
 
         static AudioClip WriteClip(string fileName, float[] samples, int sampleRate)
@@ -715,6 +784,59 @@ namespace LastStand.Editor
             {
                 float t = (float)i / rate;
                 data[i] = ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-t * 90f) * 0.5f;
+            }
+            return data;
+        }
+
+        static float[] SynthWind(int rate)
+        {
+            int length = rate * 5;
+            float[] data = new float[length];
+            System.Random noise = new System.Random(157);
+            float smooth = 0f;
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / rate;
+                float target = (float)noise.NextDouble() * 2f - 1f;
+                smooth = Mathf.Lerp(smooth, target, 0.012f);
+                float gust = 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(t * 0.72f) * Mathf.Sin(t * 0.31f));
+                data[i] = (smooth * 0.36f + Mathf.Sin(t * 84f * Mathf.PI * 2f) * 0.05f) * gust * FadeEdges(t, 5f, 0.6f);
+            }
+            return data;
+        }
+
+        static float[] SynthDoorCreak(int rate)
+        {
+            int length = rate * 4;
+            float[] data = new float[length];
+            System.Random noise = new System.Random(211);
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / rate;
+                float progress = Mathf.Clamp01(t / 3.6f);
+                float baseFreq = Mathf.Lerp(148f, 62f, progress);
+                float wobble = baseFreq * (1f + Mathf.Sin(t * 7.3f) * 0.12f + Mathf.Sin(t * 19f) * 0.04f);
+                float groan = Mathf.Sin(t * wobble * Mathf.PI * 2f) * 0.34f;
+                float rasp = ((float)noise.NextDouble() * 2f - 1f) * 0.12f * (0.4f + 0.6f * Mathf.Abs(Mathf.Sin(t * 11f)));
+                data[i] = (groan + rasp) * FadeEdges(t, 4f, 0.35f);
+            }
+            return data;
+        }
+
+        static float[] SynthThunder(int rate)
+        {
+            int length = rate * 6;
+            float[] data = new float[length];
+            System.Random noise = new System.Random(307);
+            float smooth = 0f;
+            for (int i = 0; i < length; i++)
+            {
+                float t = (float)i / rate;
+                float target = (float)noise.NextDouble() * 2f - 1f;
+                smooth = Mathf.Lerp(smooth, target, 0.045f);
+                float crack = ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-Mathf.Max(0f, t - 0.18f) * 34f) * 0.45f;
+                float rumble = smooth * 0.45f * Mathf.Exp(-t * 0.65f);
+                data[i] = (crack + rumble) * FadeEdges(t, 6f, 0.25f);
             }
             return data;
         }

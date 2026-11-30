@@ -86,7 +86,13 @@ namespace LastStand
 
         void Update()
         {
-            if (gameManager == null || Keyboard.current == null)
+            if (gameManager == null)
+                return;
+
+            if (VirtualInput.Enabled && VirtualInput.ConsumePause())
+                TogglePause();
+
+            if (Keyboard.current == null)
                 return;
 
             bool escape = Keyboard.current.escapeKey.wasPressedThisFrame;
@@ -100,17 +106,32 @@ namespace LastStand
             }
 
             if (escape || pauseKey)
-            {
-                if (gameManager.State == GameState.Playing)
-                    gameManager.PauseGame();
-                else if (gameManager.State == GameState.Paused)
-                    gameManager.ResumeGame();
-            }
+                TogglePause();
+        }
+
+        void TogglePause()
+        {
+            if (gameManager == null)
+                return;
+            if (gameManager.CanPause)
+                gameManager.PauseGame();
+            else if (gameManager.State == GameState.Paused)
+                gameManager.ResumeGame();
         }
 
         public void StartGame()
         {
             if (gameManager != null) gameManager.StartGame();
+        }
+
+        public void PauseGame()
+        {
+            if (gameManager != null) gameManager.PauseGame();
+        }
+
+        public void SkipApproach()
+        {
+            if (gameManager != null) gameManager.SkipApproach();
         }
 
         public void QuitGame()

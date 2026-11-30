@@ -19,23 +19,26 @@ public class LastStandFullLoopTests
     }
 
     static Type ManagerType => Type.GetType("LastStand.GameManager, Assembly-CSharp");
+    static Type PlayerType => Type.GetType("LastStand.PlayerController, Assembly-CSharp");
 
     static object Invoke(Component manager, string method)
     {
-        MethodInfo info = ManagerType.GetMethod(method);
+        MethodInfo info = manager.GetType().GetMethod(method);
         Assert.IsNotNull(info, "Missing method: " + method);
         return info.Invoke(manager, null);
     }
 
-    static object Get(Component manager, string property)
+    static object Get(object target, string property)
     {
-        PropertyInfo info = ManagerType.GetProperty(property);
+        Assert.IsNotNull(target, "Cannot read " + property + " from null");
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        PropertyInfo info = target.GetType().GetProperty(property, flags);
         if (info != null)
-            return info.GetValue(manager);
+            return info.GetValue(target);
 
-        FieldInfo field = ManagerType.GetField(property);
+        FieldInfo field = target.GetType().GetField(property, flags);
         Assert.IsNotNull(field, "Missing property or field: " + property);
-        return field.GetValue(manager);
+        return field.GetValue(target);
     }
 
     static int Field(object target, string name)
@@ -114,7 +117,11 @@ public class LastStandFullLoopTests
         Assert.IsNotNull(start, "START button missing or inactive");
         start.onClick.Invoke();
         yield return new WaitForSeconds(1f);
-        Assert.AreEqual("Playing", Get(gm, "State").ToString(), "START button did not begin the run. " + Snapshot(gm));
+        Assert.AreEqual("Approach", Get(gm, "State").ToString(), "START did not begin the approach. " + Snapshot(gm));
+
+        Invoke(gm, "DebugEnterMansion");
+        yield return new WaitForSeconds(1f);
+        Assert.AreEqual("Playing", Get(gm, "State").ToString(), "Mansion entry did not begin the fight. " + Snapshot(gm));
 
         Invoke(gm, "PauseGame");
         yield return null;
@@ -131,6 +138,45 @@ public class LastStandFullLoopTests
     }
 
     [UnityTest]
+    public IEnumerator ApproachDoorWalkThrough()
+    {
+        Component gm = UnityEngine.Object.FindFirstObjectByType(ManagerType) as Component;
+        Assert.IsNotNull(gm, "GameManager missing from built scene");
+
+        Invoke(gm, "StartGame");
+        yield return new WaitForSeconds(1f);
+        Assert.AreEqual("Approach", Get(gm, "State").ToString(), Snapshot(gm));
+
+        object approach = Get(gm, "approach");
+        Assert.IsNotNull(approach, "ApproachEnvironment missing from built scene");
+        Assert.IsTrue(Convert.ToBoolean(Get(approach, "IsActive")), "Approach zone did not activate");
+
+        Assert.IsFalse(Convert.ToBoolean(Get(gm, "transitioning")), "Start transition did not finish. " + Snapshot(gm));
+
+        Invoke(gm, "DebugOpenDoor");
+        yield return new WaitForSeconds(3.7f);
+        object door = Get(approach, "door");
+        Assert.IsNotNull(door, "MansionDoor missing from approach");
+        Assert.IsTrue(Convert.ToBoolean(Get(door, "IsOpen")), "Door did not finish opening");
+
+        Transform exit = Get(approach, "exitPoint") as Transform;
+        Component player = UnityEngine.Object.FindFirstObjectByType(PlayerType) as Component;
+        Assert.IsNotNull(exit, "Mansion exit point missing");
+        Assert.IsNotNull(player, "PlayerController missing from built scene");
+        CharacterController character = player.GetComponent<CharacterController>();
+        if (character != null) character.enabled = false;
+        player.transform.position = exit.position;
+        if (character != null) character.enabled = true;
+        yield return null;
+        float distance = Vector3.Distance(player.transform.position, exit.position);
+        Assert.Less(distance, 0.5f, "Player did not stay at the mansion exit. player=" + player.transform.position + " exit=" + exit.position);
+        yield return new WaitForSeconds(1.2f);
+
+        Assert.AreEqual("Playing", Get(gm, "State").ToString(), "Walking through the door did not start the fight. " + Snapshot(gm));
+        Assert.Less(Convert.ToSingle(Get(gm, "Elapsed")), 2f, "Run timer should reset at mansion entry. " + Snapshot(gm));
+    }
+
+    [UnityTest]
     public IEnumerator FullLoop()
     {
         Type type = ManagerType;
@@ -141,6 +187,10 @@ public class LastStandFullLoopTests
         Assert.AreEqual("Home", Get(gm, "State").ToString(), Snapshot(gm));
 
         Invoke(gm, "StartGame");
+        yield return new WaitForSeconds(1f);
+        Assert.AreEqual("Approach", Get(gm, "State").ToString(), Snapshot(gm));
+
+        Invoke(gm, "DebugEnterMansion");
         yield return new WaitForSeconds(1f);
         Assert.AreEqual("Playing", Get(gm, "State").ToString(), Snapshot(gm));
 
@@ -160,6 +210,10 @@ public class LastStandFullLoopTests
         yield return new WaitForSeconds(3f);
         gm = UnityEngine.Object.FindFirstObjectByType(type) as Component;
         Assert.IsNotNull(gm, "GameManager missing after restart");
+        Assert.AreEqual("Approach", Get(gm, "State").ToString(), "Restart should replay the approach. " + Snapshot(gm));
+
+        Invoke(gm, "DebugEnterMansion");
+        yield return new WaitForSeconds(1f);
         Assert.AreEqual("Playing", Get(gm, "State").ToString(), Snapshot(gm));
 
         Invoke(gm, "DebugForceLose");

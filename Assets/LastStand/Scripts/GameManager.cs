@@ -19,6 +19,10 @@ namespace LastStand
         public Camera homeCamera;
         public Camera playerCamera;
 
+        [Header("Level zones")]
+        public GameObject warehouseEnvironment;
+        public ApproachEnvironment approach;
+
         [Header("Level")]
         public Transform[] spawnPoints;
         public Pickup[] pickups;
@@ -29,6 +33,7 @@ namespace LastStand
         public WaveDefinition[] waves;
 
         public GameState State { get; private set; } = GameState.Home;
+        public bool CanPause => State == GameState.Playing || State == GameState.Approach;
         public int Kills => kills;
         public int WavesCleared => wavesCleared;
         public float Elapsed => elapsed;
@@ -43,6 +48,7 @@ namespace LastStand
         float betweenWaveTimer;
         bool waveActive;
         bool transitioning;
+        GameState stateBeforePause = GameState.Playing;
 
         readonly List<Zombie> activeZombies = new List<Zombie>();
         readonly List<ZombieKind> spawnQueue = new List<ZombieKind>();
@@ -57,6 +63,7 @@ namespace LastStand
             if (UI == null) UI = FindFirstObjectByType<UIManager>();
             if (Audio == null) Audio = FindFirstObjectByType<AudioManager>();
             if (Slots == null) Slots = FindFirstObjectByType<AssetSlots>();
+            if (approach == null) approach = FindFirstObjectByType<ApproachEnvironment>();
 
             if (pickups != null)
                 foreach (Pickup pickup in pickups)
@@ -65,7 +72,7 @@ namespace LastStand
             if (autoStartNextRun)
             {
                 autoStartNextRun = false;
-                BeginRun();
+                BeginApproach();
             }
             else
             {
@@ -75,21 +82,38 @@ namespace LastStand
 
         void Update()
         {
-            if (State != GameState.Playing)
+            if (State != GameState.Playing && State != GameState.Approach)
                 return;
 
+            // The approach clock is visible during the walk, then reset at the mansion door.
             elapsed += Time.deltaTime;
             if (Hud != null) Hud.SetTimer(elapsed);
+
+            if (State == GameState.Approach)
+            {
+                if (VirtualInput.Enabled && VirtualInput.ConsumeSkip())
+                    SkipApproach();
+                return;
+            }
 
             UpdateWaves();
         }
 
         void EnterHome()
         {
+            if (approach != null && approach.IsActive) approach.Deactivate();
+            if (warehouseEnvironment != null) warehouseEnvironment.SetActive(true);
+
             State = GameState.Home;
             transitioning = false;
             Time.timeScale = 1f;
-            if (Hud != null) Hud.SetVisible(false);
+            VirtualInput.Reset();
+            if (Hud != null)
+            {
+                Hud.SetVisible(false);
+                Hud.SetApproachMode(false);
+                Hud.SetInteractPrompt(string.Empty, false);
+            }
             if (UI != null) UI.ShowHome();
             SetGameplayCamera(false);
             if (Audio != null) Audio.SetHomeAudio(true);
@@ -104,12 +128,12 @@ namespace LastStand
             transitioning = true;
             if (Audio != null) Audio.PlayStinger();
             if (UI != null)
-                UI.Transition(BeginRun);
+                UI.Transition(BeginApproach);
             else
-                BeginRun();
+                BeginApproach();
         }
 
-        void BeginRun()
+        void BeginApproach()
         {
             transitioning = false;
             ClearZombies();
@@ -130,14 +154,80 @@ namespace LastStand
                 Player.gameObject.layer = 2; // Ignore Raycast: camera ray must never hit the player body.
             }
             if (Weapon != null) Weapon.ResetWeapon();
+
+            State = GameState.Approach;
+            if (warehouseEnvironment != null) warehouseEnvironment.SetActive(false);
+            if (approach != null) approach.Activate(this, Player);
+
             if (Hud != null)
             {
                 Hud.SetVisible(true);
+                Hud.SetApproachMode(true);
+                Hud.SetHealth(Player != null ? Player.Health : 100, Player != null ? Player.maxHealth : 100);
+                Hud.SetAmmo(Weapon != null ? Weapon.AmmoText : "30 / 120");
+                Hud.SetKills(0);
+                Hud.SetTimer(0f);
+                Hud.SetObjective("REACH THE MANSION");
+                Hud.SetInteractPrompt(string.Empty, false);
+            }
+            if (UI != null) UI.ShowPlaying();
+            SetGameplayCamera(true);
+            if (Player != null) Player.SetCursorLock(true);
+            if (Audio != null) Audio.SetHomeAudio(false);
+        }
+
+        public void SkipApproach()
+        {
+            EnterMansionFromApproach();
+        }
+
+        public void EnterMansionFromApproach()
+        {
+            if (transitioning || State != GameState.Approach)
+                return;
+
+            transitioning = true;
+            if (Audio != null) Audio.PlayStinger();
+            if (UI != null)
+                UI.Transition(BeginRun);
+            else
+                BeginRun();
+        }
+
+        void BeginRun()
+        {
+            transitioning = false;
+            if (approach != null && approach.IsActive) approach.Deactivate();
+            if (warehouseEnvironment != null) warehouseEnvironment.SetActive(true);
+
+            ClearZombies();
+            ResetPickups();
+
+            kills = 0;
+            wavesCleared = 0;
+            elapsed = 0f;
+            currentWaveIndex = 0;
+            spawnedThisWave = 0;
+            betweenWaveTimer = 1.8f;
+            waveActive = false;
+            spawnQueue.Clear();
+
+            if (Player != null)
+            {
+                Player.ResetRun();
+                Player.gameObject.layer = 2;
+            }
+            if (Weapon != null) Weapon.ResetWeapon();
+            if (Hud != null)
+            {
+                Hud.SetVisible(true);
+                Hud.SetApproachMode(false);
                 Hud.SetHealth(Player != null ? Player.Health : 100, Player != null ? Player.maxHealth : 100);
                 Hud.SetKills(0);
                 Hud.SetTimer(0f);
                 Hud.SetWave(0, waves != null ? waves.Length : 3);
                 Hud.SetObjective("HOLD THE WAREHOUSE");
+                Hud.SetInteractPrompt(string.Empty, false);
             }
             if (UI != null) UI.ShowPlaying();
             SetGameplayCamera(true);
@@ -198,13 +288,9 @@ namespace LastStand
             }
 
             if (currentWaveIndex >= waves.Length)
-            {
                 OnAllWavesCleared();
-            }
             else
-            {
                 betweenWaveTimer = 4.5f;
-            }
         }
 
         void BeginWave(int index)
@@ -332,8 +418,9 @@ namespace LastStand
 
         public void PauseGame()
         {
-            if (State != GameState.Playing)
+            if (!CanPause)
                 return;
+            stateBeforePause = State;
             State = GameState.Paused;
             Time.timeScale = 0f;
             if (Player != null) Player.SetCursorLock(false);
@@ -345,7 +432,7 @@ namespace LastStand
             if (State != GameState.Paused)
                 return;
             Time.timeScale = 1f;
-            State = GameState.Playing;
+            State = stateBeforePause;
             if (Player != null) Player.SetCursorLock(true);
             if (UI != null) UI.ShowPause(false);
         }
@@ -420,11 +507,22 @@ namespace LastStand
             OnPlayerDied();
         }
 
+        public void DebugEnterMansion()
+        {
+            EnterMansionFromApproach();
+        }
+
+        public void DebugOpenDoor()
+        {
+            if (approach != null && approach.door != null) approach.door.DebugOpen();
+        }
+
         public string DebugSnapshot()
         {
             return "state=" + State + " kills=" + kills + " waves=" + wavesCleared +
                    " alive=" + activeZombies.Count + " hp=" + (Player != null ? Player.Health : -1) +
-                   " ammo=" + (Weapon != null ? Weapon.AmmoText : "n/a") + " time=" + elapsed.ToString("0.0");
+                   " ammo=" + (Weapon != null ? Weapon.AmmoText : "n/a") + " time=" + elapsed.ToString("0.0") +
+                   " approach=" + (approach != null && approach.IsActive);
         }
     }
 }

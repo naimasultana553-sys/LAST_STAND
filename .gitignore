@@ -39,3 +39,7 @@ stacktrace.log
 *.unitypackage
 laststand-verify-result.txt
 laststand-playmode-results.xml
+Assets/InitTestScene*.unity
+Assets/InitTestScene*.unity.meta
+Assets/Resources/PerformanceTestRun*.json
+Assets/Resources/PerformanceTestRun*.json.meta

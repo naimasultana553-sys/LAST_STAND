@@ -58,6 +58,8 @@ namespace LastStand
         public bool IsMoving { get; private set; }
         public bool IsSprinting { get; private set; }
         public bool IsCrouched => crouched;
+        public bool CanControl => gameManager != null &&
+            (gameManager.State == GameState.Playing || gameManager.State == GameState.Approach);
 
         void Awake()
         {
@@ -85,22 +87,25 @@ namespace LastStand
         {
             UpdateFlashlight();
 
-            if (gameManager == null || gameManager.State != GameState.Playing || !IsAlive)
+            if (!CanControl || !IsAlive)
             {
                 IsMoving = false;
                 IsSprinting = false;
+                if (hud != null) hud.SetSprint(false);
                 return;
             }
 
             ReadLook();
             Move();
             UpdateCameraEffects();
+            if (hud != null) hud.SetSprint(IsSprinting);
         }
 
         void UpdateFlashlight()
         {
-            bool activeGameplay = gameManager != null && gameManager.State == GameState.Playing && IsAlive;
-            if (activeGameplay && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+            bool activeGameplay = CanControl && IsAlive;
+            bool keyToggle = Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame;
+            if (activeGameplay && keyToggle)
             {
                 flashlightOn = !flashlightOn;
                 if (hud != null) hud.SetTorch(flashlightOn);
@@ -115,12 +120,21 @@ namespace LastStand
 
         void ReadLook()
         {
-            if (Mouse.current == null)
-                return;
+            if (Mouse.current != null)
+            {
+                Vector2 delta = Mouse.current.delta.ReadValue() * mouseSensitivity;
+                yaw += delta.x;
+                pitch = Mathf.Clamp(pitch - delta.y, -pitchLimit, pitchLimit);
+            }
 
-            Vector2 delta = Mouse.current.delta.ReadValue() * mouseSensitivity;
-            yaw += delta.x;
-            pitch = Mathf.Clamp(pitch - delta.y, -pitchLimit, pitchLimit);
+            if (VirtualInput.Enabled && VirtualInput.LookDelta.sqrMagnitude > 0f)
+            {
+                Vector2 touch = VirtualInput.LookDelta;
+                yaw += touch.x;
+                pitch = Mathf.Clamp(pitch - touch.y, -pitchLimit, pitchLimit);
+                VirtualInput.LookDelta = Vector2.zero;
+            }
+
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             if (fpsCamera != null)
                 fpsCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
@@ -128,20 +142,25 @@ namespace LastStand
 
         void Move()
         {
-            if (Keyboard.current == null)
-                return;
-
             Vector2 input = Vector2.zero;
-            if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed) input.y += 1f;
-            if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) input.y -= 1f;
-            if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed) input.x += 1f;
-            if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) input.x -= 1f;
+            if (Keyboard.current != null)
+            {
+                if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed) input.y += 1f;
+                if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) input.y -= 1f;
+                if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed) input.x += 1f;
+                if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) input.x -= 1f;
+            }
+            if (VirtualInput.Enabled) input += VirtualInput.Move;
             input = Vector2.ClampMagnitude(input, 1f);
 
-            bool wantsCrouch = Keyboard.current.cKey.isPressed || Keyboard.current.leftCtrlKey.isPressed;
+            bool keyboardCrouch = Keyboard.current != null &&
+                (Keyboard.current.cKey.isPressed || Keyboard.current.leftCtrlKey.isPressed);
+            bool wantsCrouch = keyboardCrouch || (VirtualInput.Enabled && VirtualInput.CrouchHeld);
             SetCrouch(wantsCrouch);
 
-            IsSprinting = !crouched && input.y > 0.1f && Keyboard.current.leftShiftKey.isPressed;
+            bool keyboardSprint = Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
+            IsSprinting = !crouched && input.y > 0.1f &&
+                (keyboardSprint || (VirtualInput.Enabled && VirtualInput.SprintHeld));
             float targetSpeed = crouched ? crouchSpeed : (IsSprinting ? sprintSpeed : walkSpeed);
             Vector3 desired = (transform.forward * input.y + transform.right * input.x) * targetSpeed;
 
@@ -176,8 +195,6 @@ namespace LastStand
             float targetHeight = crouched ? crouchHeight : standHeight;
             controller.height = targetHeight;
             controller.center = new Vector3(0f, targetHeight * 0.5f, 0f);
-            // Keep the capsule's feet on the floor. Lowering the transform here would
-            // push the player underground because the centre is already height * 0.5f.
         }
 
         void UpdateCameraEffects()
@@ -250,13 +267,26 @@ namespace LastStand
             shakeTime = 0f;
             bobTime = 0f;
             flashlightOn = true;
-            if (hud != null) hud.SetTorch(flashlightOn);
+            if (hud != null)
+            {
+                hud.SetTorch(flashlightOn);
+                hud.SetSprint(false);
+            }
             if (fpsCamera != null)
             {
                 fpsCamera.transform.localPosition = cameraBasePosition;
                 fpsCamera.transform.localRotation = Quaternion.identity;
             }
             if (hud != null) hud.SetHealth(health, maxHealth);
+        }
+
+        /// <summary>Re-syncs look angles after the player is moved between level zones.</summary>
+        public void ResetLook()
+        {
+            yaw = transform.eulerAngles.y;
+            pitch = 0f;
+            if (fpsCamera != null)
+                fpsCamera.transform.localRotation = Quaternion.identity;
         }
 
         public void SetCursorLock(bool locked)

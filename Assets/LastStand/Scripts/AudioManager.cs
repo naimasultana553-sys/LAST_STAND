@@ -3,8 +3,8 @@ using UnityEngine;
 namespace LastStand
 {
     /// <summary>
-    /// Procedural/slot-driven audio bed. Heartbeat and growls sell the home screen;
-    /// combat one-shots stay dry and close to the camera.
+    /// Procedural/slot-driven audio bed. Heartbeat and growls sell the home screen,
+    /// wind and thunder sell the mansion approach, combat one-shots stay close to the camera.
     /// </summary>
     public class AudioManager : MonoBehaviour
     {
@@ -27,13 +27,20 @@ namespace LastStand
         public AudioClip pickup;
         public AudioClip uiClick;
 
+        [Header("Mansion approach audio")]
+        public AudioClip wind;
+        public AudioClip doorCreak;
+        public AudioClip thunder;
+
         [Range(0f, 1f)] public float masterVolume = 0.85f;
         [Range(0f, 1f)] public float ambienceVolume = 0.42f;
 
         bool homeAudioActive;
+        bool approachAudioActive;
         float heartbeatTimer;
         float growlTimer;
         float nextGrowl = 5f;
+        float thunderTimer;
 
         void Reset()
         {
@@ -87,32 +94,66 @@ namespace LastStand
 
         void Update()
         {
-            if (!homeAudioActive)
-                return;
-
-            heartbeatTimer -= Time.unscaledDeltaTime;
-            if (heartbeatTimer <= 0f)
+            if (homeAudioActive)
             {
-                heartbeatTimer = 1.15f;
-                Play(homeSource, heartbeat, 0.55f);
+                heartbeatTimer -= Time.unscaledDeltaTime;
+                if (heartbeatTimer <= 0f)
+                {
+                    heartbeatTimer = 1.15f;
+                    Play(homeSource, heartbeat, 0.55f);
+                }
+
+                growlTimer -= Time.unscaledDeltaTime;
+                if (growlTimer <= 0f)
+                {
+                    growlTimer = nextGrowl;
+                    nextGrowl = Random.Range(5.5f, 10.5f);
+                    Play(homeSource, growl, 0.38f);
+                }
             }
 
-            growlTimer -= Time.unscaledDeltaTime;
-            if (growlTimer <= 0f)
+            if (approachAudioActive)
             {
-                growlTimer = nextGrowl;
-                nextGrowl = Random.Range(5.5f, 10.5f);
-                Play(homeSource, growl, 0.38f);
+                thunderTimer -= Time.unscaledDeltaTime;
+                if (thunderTimer <= 0f)
+                {
+                    thunderTimer = Random.Range(9f, 18f);
+                    PlayThunder();
+                }
             }
         }
 
         public void SetHomeAudio(bool active)
         {
             homeAudioActive = active;
+            approachAudioActive = false;
             heartbeatTimer = active ? 0.25f : 0f;
             growlTimer = active ? 2.5f : 0f;
-            if (ambientSource != null)
-                ambientSource.volume = ambienceVolume * masterVolume * (active ? 1f : 0.55f);
+            SetAmbientClip(ambientDrone, active ? 1f : 0.55f);
+        }
+
+        public void SetApproachAudio(bool active)
+        {
+            approachAudioActive = active;
+            homeAudioActive = false;
+            heartbeatTimer = 0f;
+            growlTimer = 0f;
+            thunderTimer = active ? Random.Range(4f, 8f) : 0f;
+            SetAmbientClip(active ? wind : ambientDrone, active ? 0.9f : 0.55f);
+        }
+
+        void SetAmbientClip(AudioClip clip, float volumeScale)
+        {
+            if (ambientSource == null)
+                return;
+            if (clip != null && ambientSource.clip != clip)
+            {
+                ambientSource.Stop();
+                ambientSource.clip = clip;
+            }
+            ambientSource.volume = ambienceVolume * masterVolume * volumeScale;
+            if (ambientSource.clip != null && !ambientSource.isPlaying)
+                ambientSource.Play();
         }
 
         public void SetVolume(float value)
@@ -123,8 +164,8 @@ namespace LastStand
 
         void ApplyVolume()
         {
-            if (ambientSource != null)
-                ambientSource.volume = ambienceVolume * masterVolume * (homeAudioActive ? 1f : 0.55f);
+            float scale = homeAudioActive ? 1f : (approachAudioActive ? 0.9f : 0.55f);
+            if (ambientSource != null) ambientSource.volume = ambienceVolume * masterVolume * scale;
             if (sfxSource != null) sfxSource.volume = masterVolume;
             if (uiSource != null) uiSource.volume = masterVolume * 0.8f;
         }
@@ -132,8 +173,13 @@ namespace LastStand
         public void PlayStinger()
         {
             Play(uiSource, stinger, 0.9f);
-            SetHomeAudio(false);
+            homeAudioActive = false;
+            approachAudioActive = false;
         }
+
+        public void PlayDoorCreak() { Play(sfxSource, doorCreak, 0.7f); }
+        public void PlayThunder() { Play(sfxSource, thunder, 0.5f); }
+        public void PlayGrenade() { Play(sfxSource, gunshot, 0.62f); }
 
         public void PlayShot() { Play(sfxSource, gunshot, 0.8f); }
         public void PlayReload() { Play(sfxSource, reload, 0.6f); }
