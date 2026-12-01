@@ -54,6 +54,12 @@ namespace LastStand.Editor
         public static Material Weapon;
         public static Material Stock;
         public static Material Glove;
+        public static Material RifleMetal;
+        public static Material RifleWear;
+        public static Material RiflePolymer;
+        public static Material RifleRubber;
+        public static Material RifleLens;
+        public static Material RifleDot;
         public static Material Muzzle;
         public static Material Dust;
         public static Material Silhouette;
@@ -204,6 +210,10 @@ namespace LastStand.Editor
             CreateNoiseTexture(Textures + "/Concrete_N.png", 256, Color.white, Color.white, 0.09f, 0.55f, true);
             CreateNoiseTexture(Textures + "/Rust.png", 256, new Color(0.24f, 0.13f, 0.075f), new Color(0.52f, 0.24f, 0.09f), 0.035f, 0.9f, false);
             CreateNoiseTexture(Textures + "/Metal.png", 256, new Color(0.14f, 0.15f, 0.155f), new Color(0.28f, 0.29f, 0.3f), 0.07f, 0.5f, false);
+            CreateNoiseTexture(Textures + "/RifleWear.png", 256, new Color(0.32f, 0.34f, 0.35f), new Color(0.58f, 0.6f, 0.61f), 0.075f, 0.72f, false);
+            CreateNoiseTexture(Textures + "/RifleWear_N.png", 256, Color.white, Color.white, 0.09f, 0.45f, true);
+            CreateNoiseTexture(Textures + "/RiflePolymer.png", 256, new Color(0.16f, 0.17f, 0.17f), new Color(0.25f, 0.26f, 0.255f), 0.16f, 0.38f, false);
+            CreateNoiseTexture(Textures + "/RiflePolymer_N.png", 256, Color.white, Color.white, 0.17f, 0.35f, true);
             CreateNoiseTexture(Textures + "/Wood.png", 256, new Color(0.19f, 0.14f, 0.09f), new Color(0.34f, 0.24f, 0.14f), 0.045f, 0.75f, false);
             CreateNoiseTexture(Textures + "/Cloth.png", 256, new Color(0.13f, 0.14f, 0.135f), new Color(0.22f, 0.23f, 0.21f), 0.1f, 0.6f, false);
             CreateSkinTexture();
@@ -544,6 +554,10 @@ namespace LastStand.Editor
             Texture2D concreteNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Concrete_N.png");
             Texture2D rustTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Rust.png");
             Texture2D metalTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Metal.png");
+            Texture2D rifleWearTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/RifleWear.png");
+            Texture2D rifleWearNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/RifleWear_N.png");
+            Texture2D riflePolymerTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/RiflePolymer.png");
+            Texture2D riflePolymerNormal = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/RiflePolymer_N.png");
             Texture2D woodTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Wood.png");
             Texture2D clothTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Cloth.png");
             Texture2D skinTex = AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + "/Skin.png");
@@ -588,6 +602,17 @@ namespace LastStand.Editor
             Weapon = CreateLit(Materials + "/M_Weapon.mat", new Color(0.075f, 0.08f, 0.085f), 0.82f, 0.22f, metalTex, null, new Vector2(2f, 2f));
             Stock = CreateLit(Materials + "/M_Stock.mat", new Color(0.13f, 0.115f, 0.09f), 0.05f, 0.18f, woodTex, null, new Vector2(1f, 1f));
             Glove = CreateLit(Materials + "/M_Glove.mat", new Color(0.1f, 0.105f, 0.095f), 0f, 0.16f, clothTex, null, new Vector2(1f, 1f));
+
+            RifleMetal = CreateLit(Materials + "/M_RifleMetal.mat", new Color(0.31f, 0.33f, 0.35f), 0.82f, 0.36f, rifleWearTex, rifleWearNormal, new Vector2(1.4f, 1.4f));
+            RifleWear = CreateLit(Materials + "/M_RifleWear.mat", new Color(0.2f, 0.21f, 0.22f), 0.7f, 0.19f, rifleWearTex, rifleWearNormal, new Vector2(2f, 2f));
+            RiflePolymer = CreateLit(Materials + "/M_RiflePolymer.mat", new Color(0.4f, 0.42f, 0.42f), 0.04f, 0.24f, riflePolymerTex, riflePolymerNormal, new Vector2(1.6f, 1.6f));
+            RifleRubber = CreateLit(Materials + "/M_RifleRubber.mat", new Color(0.055f, 0.058f, 0.058f), 0f, 0.13f, riflePolymerTex, null, new Vector2(2f, 2f));
+            RifleLens = CreateLit(Materials + "/M_RifleLens.mat", new Color(0.03f, 0.075f, 0.09f), 0.15f, 0.92f, null, null, Vector2.one);
+            RifleDot = CreateEmissive(Materials + "/M_RifleDot.mat", new Color(1f, 0.11f, 0.04f), 2.1f);
+            RifleMetal.SetFloat("_BumpScale", 0.22f);
+            RifleWear.SetFloat("_BumpScale", 0.3f);
+            RiflePolymer.SetFloat("_BumpScale", 0.28f);
+
             Glass = CreateLit(Materials + "/M_Glass.mat", new Color(0.035f, 0.055f, 0.06f), 0.2f, 0.7f, null, null, Vector2.one);
             Silhouette = CreateLit(Materials + "/M_Silhouette.mat", new Color(0.018f, 0.022f, 0.02f), 0f, 0.05f, null, null, Vector2.one);
 
@@ -1590,20 +1615,109 @@ namespace LastStand.Editor
             Delete(path);
 
             GameObject root = new GameObject("Rifle_Viewmodel");
-            CreatePrimitive(root.transform, "Receiver", PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(0.11f, 0.13f, 0.42f), Weapon, false);
-            CreatePrimitive(root.transform, "Barrel", PrimitiveType.Cylinder, new Vector3(0f, 0.018f, 0.38f), new Vector3(0.032f, 0.32f, 0.032f), Weapon, false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            CreatePrimitive(root.transform, "Handguard", PrimitiveType.Cube, new Vector3(0f, 0.01f, 0.22f), new Vector3(0.1f, 0.085f, 0.32f), Stock, false);
-            CreatePrimitive(root.transform, "Magazine", PrimitiveType.Cube, new Vector3(0f, -0.16f, -0.02f), new Vector3(0.085f, 0.23f, 0.12f), Weapon, false).transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
-            CreatePrimitive(root.transform, "Stock", PrimitiveType.Cube, new Vector3(0f, -0.055f, -0.32f), new Vector3(0.1f, 0.1f, 0.26f), Stock, false);
-            CreatePrimitive(root.transform, "Grip", PrimitiveType.Cube, new Vector3(0f, -0.15f, -0.19f), new Vector3(0.075f, 0.18f, 0.08f), Weapon, false).transform.localRotation = Quaternion.Euler(-16f, 0f, 0f);
-            CreatePrimitive(root.transform, "Optic", PrimitiveType.Cylinder, new Vector3(0f, 0.115f, 0.02f), new Vector3(0.045f, 0.13f, 0.045f), Weapon, false).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            CreatePrimitive(root.transform, "TriggerHand", PrimitiveType.Capsule, new Vector3(0.055f, -0.19f, -0.11f), new Vector3(0.11f, 0.17f, 0.1f), Glove, false).transform.localRotation = Quaternion.Euler(40f, 0f, -20f);
-            CreatePrimitive(root.transform, "SupportHand", PrimitiveType.Capsule, new Vector3(-0.08f, -0.09f, 0.29f), new Vector3(0.11f, 0.16f, 0.1f), Glove, false).transform.localRotation = Quaternion.Euler(70f, 0f, 18f);
-            CreatePrimitive(root.transform, "SupportSleeve", PrimitiveType.Capsule, new Vector3(-0.13f, -0.23f, 0.42f), new Vector3(0.12f, 0.24f, 0.12f), Cloth, false).transform.localRotation = Quaternion.Euler(52f, 0f, 20f);
+            Quaternion id = Quaternion.identity;
+
+            // Lower and upper receiver: layered planes break up the toy-like single box silhouette.
+            RiflePart(root.transform, "LowerReceiver", PrimitiveType.Cube, new Vector3(0f, -0.045f, -0.02f), new Vector3(0.1f, 0.07f, 0.32f), RifleMetal, id);
+            RiflePart(root.transform, "UpperReceiver", PrimitiveType.Cube, new Vector3(0f, 0.045f, 0.015f), new Vector3(0.105f, 0.075f, 0.38f), RifleMetal, id);
+            RiflePart(root.transform, "ReceiverSide_L", PrimitiveType.Cube, new Vector3(-0.056f, 0.015f, -0.01f), new Vector3(0.008f, 0.075f, 0.27f), RifleWear, id);
+            RiflePart(root.transform, "ReceiverSide_R", PrimitiveType.Cube, new Vector3(0.056f, 0.015f, -0.01f), new Vector3(0.008f, 0.075f, 0.27f), RifleWear, id);
+            RiflePart(root.transform, "EjectionPort", PrimitiveType.Cube, new Vector3(0.061f, 0.035f, 0.005f), new Vector3(0.008f, 0.042f, 0.11f), RifleRubber, id);
+            RiflePart(root.transform, "EjectionLip", PrimitiveType.Cube, new Vector3(0.065f, 0.061f, 0.005f), new Vector3(0.01f, 0.008f, 0.12f), RifleMetal, id);
+            RiflePart(root.transform, "BoltCatch", PrimitiveType.Cube, new Vector3(0.065f, -0.01f, -0.055f), new Vector3(0.012f, 0.026f, 0.035f), RifleMetal, id);
+            RiflePart(root.transform, "ChargingHandle", PrimitiveType.Cylinder, new Vector3(0.07f, 0.08f, -0.045f), new Vector3(0.012f, 0.05f, 0.012f), RifleWear, Quaternion.Euler(0f, 0f, 90f));
+            RiflePart(root.transform, "ChargingKnob", PrimitiveType.Sphere, new Vector3(0.1f, 0.08f, -0.045f), new Vector3(0.022f, 0.022f, 0.022f), RifleMetal, id);
+
+            // Trigger group and angled polymer grip.
+            RiflePart(root.transform, "TriggerGuardBottom", PrimitiveType.Cube, new Vector3(0f, -0.105f, -0.065f), new Vector3(0.045f, 0.008f, 0.1f), RifleMetal, id);
+            RiflePart(root.transform, "TriggerGuardFront", PrimitiveType.Cube, new Vector3(0f, -0.075f, -0.015f), new Vector3(0.008f, 0.055f, 0.008f), RifleMetal, id);
+            RiflePart(root.transform, "TriggerGuardRear", PrimitiveType.Cube, new Vector3(0f, -0.075f, -0.115f), new Vector3(0.008f, 0.055f, 0.008f), RifleMetal, id);
+            RiflePart(root.transform, "Trigger", PrimitiveType.Cube, new Vector3(0f, -0.083f, -0.065f), new Vector3(0.01f, 0.055f, 0.018f), RifleWear, Quaternion.Euler(-12f, 0f, 0f));
+            RiflePart(root.transform, "PistolGrip", PrimitiveType.Capsule, new Vector3(0f, -0.17f, -0.17f), new Vector3(0.075f, 0.17f, 0.085f), RiflePolymer, Quaternion.Euler(-14f, 0f, 0f));
+            for (int i = 0; i < 4; i++)
+                RiflePart(root.transform, "GripRidge_" + i, PrimitiveType.Cube, new Vector3(0f, -0.14f - i * 0.025f, -0.205f), new Vector3(0.066f, 0.008f, 0.05f), RifleRubber, Quaternion.Euler(-14f, 0f, 0f));
+
+            // Curved magazine built from stepped segments instead of one straight block.
+            RiflePart(root.transform, "MagWell", PrimitiveType.Cube, new Vector3(0f, -0.105f, 0.04f), new Vector3(0.095f, 0.065f, 0.13f), RiflePolymer, id);
+            RiflePart(root.transform, "Magazine_Upper", PrimitiveType.Cube, new Vector3(0f, -0.17f, 0.05f), new Vector3(0.08f, 0.12f, 0.115f), RiflePolymer, Quaternion.Euler(10f, 0f, 0f));
+            RiflePart(root.transform, "Magazine_Middle", PrimitiveType.Cube, new Vector3(0f, -0.25f, 0.08f), new Vector3(0.078f, 0.12f, 0.105f), RiflePolymer, Quaternion.Euler(25f, 0f, 0f));
+            RiflePart(root.transform, "Magazine_Lower", PrimitiveType.Cube, new Vector3(0f, -0.32f, 0.12f), new Vector3(0.072f, 0.1f, 0.095f), RiflePolymer, Quaternion.Euler(40f, 0f, 0f));
+            RiflePart(root.transform, "Magazine_FloorPlate", PrimitiveType.Cube, new Vector3(0f, -0.37f, 0.14f), new Vector3(0.085f, 0.016f, 0.11f), RifleRubber, Quaternion.Euler(40f, 0f, 0f));
+            for (int i = 0; i < 4; i++)
+                RiflePart(root.transform, "MagRib_" + i, PrimitiveType.Cube, new Vector3(0.045f, -0.18f - i * 0.055f, 0.055f + i * 0.024f), new Vector3(0.008f, 0.018f, 0.07f), RifleWear, Quaternion.Euler(10f + i * 10f, 0f, 0f));
+
+            // Adjustable stock with buffer tube, cheek rest and rubber buttpad.
+            RiflePart(root.transform, "BufferTube", PrimitiveType.Cylinder, new Vector3(0f, -0.03f, -0.29f), new Vector3(0.028f, 0.2f, 0.028f), RifleMetal, Quaternion.Euler(90f, 0f, 0f));
+            RiflePart(root.transform, "BufferCap", PrimitiveType.Cube, new Vector3(0f, -0.03f, -0.4f), new Vector3(0.055f, 0.055f, 0.02f), RifleMetal, id);
+            RiflePart(root.transform, "StockBody", PrimitiveType.Cube, new Vector3(0f, -0.055f, -0.45f), new Vector3(0.095f, 0.13f, 0.13f), RiflePolymer, id);
+            RiflePart(root.transform, "StockCheekRest", PrimitiveType.Cube, new Vector3(0f, 0.035f, -0.43f), new Vector3(0.085f, 0.035f, 0.12f), RiflePolymer, id);
+            RiflePart(root.transform, "StockButtpad", PrimitiveType.Cube, new Vector3(0f, -0.055f, -0.52f), new Vector3(0.105f, 0.15f, 0.025f), RifleRubber, id);
+            RiflePart(root.transform, "StockCutout_L", PrimitiveType.Cube, new Vector3(-0.05f, -0.07f, -0.45f), new Vector3(0.008f, 0.06f, 0.075f), RifleRubber, id);
+            RiflePart(root.transform, "StockCutout_R", PrimitiveType.Cube, new Vector3(0.05f, -0.07f, -0.45f), new Vector3(0.008f, 0.06f, 0.075f), RifleRubber, id);
+
+            // Free-floating handguard with top and side rails, ventilation and grip ridges.
+            RiflePart(root.transform, "Handguard", PrimitiveType.Cube, new Vector3(0f, 0.005f, 0.28f), new Vector3(0.095f, 0.09f, 0.31f), RiflePolymer, id);
+            RiflePart(root.transform, "HandguardTopRail", PrimitiveType.Cube, new Vector3(0f, 0.058f, 0.28f), new Vector3(0.075f, 0.015f, 0.3f), RifleMetal, id);
+            RiflePart(root.transform, "HandguardRail_L", PrimitiveType.Cube, new Vector3(-0.054f, 0.005f, 0.28f), new Vector3(0.012f, 0.045f, 0.28f), RifleMetal, id);
+            RiflePart(root.transform, "HandguardRail_R", PrimitiveType.Cube, new Vector3(0.054f, 0.005f, 0.28f), new Vector3(0.012f, 0.045f, 0.28f), RifleMetal, id);
+            for (int i = 0; i < 12; i++)
+                RiflePart(root.transform, "TopRailTooth_" + i, PrimitiveType.Cube, new Vector3(0f, 0.071f, 0.145f + i * 0.024f), new Vector3(0.07f, 0.012f, 0.012f), RifleWear, id);
+            for (int i = 0; i < 8; i++)
+            {
+                RiflePart(root.transform, "SideRailTooth_L_" + i, PrimitiveType.Cube, new Vector3(-0.063f, 0.005f, 0.17f + i * 0.03f), new Vector3(0.008f, 0.025f, 0.012f), RifleWear, id);
+                RiflePart(root.transform, "SideRailTooth_R_" + i, PrimitiveType.Cube, new Vector3(0.063f, 0.005f, 0.17f + i * 0.03f), new Vector3(0.008f, 0.025f, 0.012f), RifleWear, id);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                RiflePart(root.transform, "HandguardVent_L_" + i, PrimitiveType.Cube, new Vector3(-0.052f, 0.008f, 0.21f + i * 0.055f), new Vector3(0.006f, 0.035f, 0.035f), RifleRubber, id);
+                RiflePart(root.transform, "HandguardVent_R_" + i, PrimitiveType.Cube, new Vector3(0.052f, 0.008f, 0.21f + i * 0.055f), new Vector3(0.006f, 0.035f, 0.035f), RifleRubber, id);
+                RiflePart(root.transform, "HandguardRidge_" + i, PrimitiveType.Cube, new Vector3(0f, -0.045f, 0.2f + i * 0.045f), new Vector3(0.08f, 0.012f, 0.025f), RifleWear, id);
+            }
+
+            // Barrel, gas block, front sight and a slotted muzzle brake.
+            RiflePart(root.transform, "Barrel", PrimitiveType.Cylinder, new Vector3(0f, 0.005f, 0.56f), new Vector3(0.018f, 0.36f, 0.018f), RifleMetal, Quaternion.Euler(90f, 0f, 0f));
+            RiflePart(root.transform, "GasBlock", PrimitiveType.Cube, new Vector3(0f, 0.024f, 0.65f), new Vector3(0.055f, 0.05f, 0.05f), RifleWear, id);
+            RiflePart(root.transform, "FrontSightBase", PrimitiveType.Cube, new Vector3(0f, 0.065f, 0.65f), new Vector3(0.045f, 0.075f, 0.03f), RifleMetal, id);
+            RiflePart(root.transform, "FrontSightPost", PrimitiveType.Cube, new Vector3(0f, 0.11f, 0.65f), new Vector3(0.008f, 0.035f, 0.008f), RifleRubber, id);
+            RiflePart(root.transform, "MuzzleBrake", PrimitiveType.Cylinder, new Vector3(0f, 0.005f, 0.76f), new Vector3(0.026f, 0.08f, 0.026f), RifleWear, Quaternion.Euler(90f, 0f, 0f));
+            RiflePart(root.transform, "BrakeSlot_L", PrimitiveType.Cube, new Vector3(-0.027f, 0.005f, 0.76f), new Vector3(0.006f, 0.025f, 0.02f), RifleRubber, id);
+            RiflePart(root.transform, "BrakeSlot_R", PrimitiveType.Cube, new Vector3(0.027f, 0.005f, 0.76f), new Vector3(0.006f, 0.025f, 0.02f), RifleRubber, id);
+
+            // Low-profile reflex sight with dark glass and a small illuminated dot.
+            RiflePart(root.transform, "OpticBase", PrimitiveType.Cube, new Vector3(0f, 0.09f, -0.02f), new Vector3(0.07f, 0.02f, 0.12f), RifleMetal, id);
+            RiflePart(root.transform, "OpticHousing", PrimitiveType.Cube, new Vector3(0f, 0.13f, -0.02f), new Vector3(0.075f, 0.06f, 0.085f), RifleMetal, id);
+            RiflePart(root.transform, "OpticLens", PrimitiveType.Cube, new Vector3(0f, 0.13f, 0.028f), new Vector3(0.055f, 0.045f, 0.008f), RifleLens, id);
+            RiflePart(root.transform, "OpticRearLens", PrimitiveType.Cube, new Vector3(0f, 0.13f, -0.068f), new Vector3(0.055f, 0.045f, 0.008f), RifleLens, id);
+            RiflePart(root.transform, "OpticTurret", PrimitiveType.Cylinder, new Vector3(0f, 0.17f, -0.02f), new Vector3(0.014f, 0.018f, 0.014f), RifleWear, id);
+            RiflePart(root.transform, "ReticleDot", PrimitiveType.Sphere, new Vector3(0f, 0.13f, 0.034f), new Vector3(0.006f, 0.006f, 0.006f), RifleDot, id);
+
+            // Hands: palms, individual fingers and sleeves read better than single capsules.
+            RiflePart(root.transform, "TriggerPalm", PrimitiveType.Capsule, new Vector3(0.065f, -0.19f, -0.15f), new Vector3(0.095f, 0.16f, 0.09f), Glove, Quaternion.Euler(35f, 0f, -18f));
+            for (int i = 0; i < 3; i++)
+                RiflePart(root.transform, "TriggerFinger_" + i, PrimitiveType.Capsule, new Vector3(0.04f + i * 0.015f, -0.235f - i * 0.005f, -0.11f), new Vector3(0.032f, 0.09f, 0.032f), Glove, Quaternion.Euler(15f, 0f, 0f));
+            RiflePart(root.transform, "TriggerThumb", PrimitiveType.Capsule, new Vector3(0.075f, -0.16f, -0.09f), new Vector3(0.035f, 0.08f, 0.035f), Glove, Quaternion.Euler(50f, 0f, 20f));
+            RiflePart(root.transform, "SupportPalm", PrimitiveType.Capsule, new Vector3(-0.085f, -0.085f, 0.31f), new Vector3(0.1f, 0.14f, 0.09f), Glove, Quaternion.Euler(70f, 0f, 20f));
+            for (int i = 0; i < 3; i++)
+                RiflePart(root.transform, "SupportFinger_" + i, PrimitiveType.Capsule, new Vector3(-0.055f - i * 0.012f, -0.12f, 0.3f + i * 0.018f), new Vector3(0.035f, 0.1f, 0.035f), Glove, Quaternion.Euler(70f, 0f, -10f));
+            RiflePart(root.transform, "SupportThumb", PrimitiveType.Capsule, new Vector3(-0.06f, -0.06f, 0.36f), new Vector3(0.035f, 0.08f, 0.035f), Glove, Quaternion.Euler(85f, 0f, 25f));
+            RiflePart(root.transform, "SupportSleeve", PrimitiveType.Capsule, new Vector3(-0.15f, -0.23f, 0.43f), new Vector3(0.12f, 0.25f, 0.12f), Cloth, Quaternion.Euler(52f, 0f, 20f));
+            RiflePart(root.transform, "TriggerSleeve", PrimitiveType.Capsule, new Vector3(0.12f, -0.3f, -0.25f), new Vector3(0.11f, 0.22f, 0.11f), Cloth, Quaternion.Euler(28f, 0f, -15f));
+
+            // Short-range fill keeps the viewmodel readable without lighting the whole level.
+            GameObject fillGo = new GameObject("WeaponFillLight");
+            fillGo.transform.SetParent(root.transform, false);
+            fillGo.transform.localPosition = new Vector3(0.18f, 0.22f, 0.35f);
+            Light fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Point;
+            fill.color = new Color(0.72f, 0.77f, 0.84f);
+            fill.intensity = 1.35f;
+            fill.range = 1.6f;
+            fill.shadows = LightShadows.None;
+            fill.renderMode = LightRenderMode.ForcePixel;
 
             GameObject muzzle = new GameObject("Muzzle");
             muzzle.transform.SetParent(root.transform, false);
-            muzzle.transform.localPosition = new Vector3(0f, 0.018f, 0.72f);
+            muzzle.transform.localPosition = new Vector3(0f, 0.005f, 0.8f);
 
             GameObject lightGo = new GameObject("MuzzleLight");
             lightGo.transform.SetParent(muzzle.transform, false);
@@ -1639,6 +1753,19 @@ namespace LastStand.Editor
             PrefabUtility.SaveAsPrefabAsset(root, path);
             UnityEngine.Object.DestroyImmediate(root);
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        static GameObject RiflePart(Transform parent, string name, PrimitiveType type, Vector3 position, Vector3 scale, Material material, Quaternion rotation)
+        {
+            GameObject part = CreatePrimitive(parent, name, type, position, scale, material, false);
+            part.transform.localRotation = rotation;
+            Renderer renderer = part.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = true;
+            }
+            return part;
         }
 
         static GameObject CreateFlashlightPrefab()
