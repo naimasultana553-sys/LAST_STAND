@@ -1691,17 +1691,7 @@ namespace LastStand.Editor
             RiflePart(root.transform, "OpticTurret", PrimitiveType.Cylinder, new Vector3(0f, 0.17f, -0.02f), new Vector3(0.014f, 0.018f, 0.014f), RifleWear, id);
             RiflePart(root.transform, "ReticleDot", PrimitiveType.Sphere, new Vector3(0f, 0.13f, 0.034f), new Vector3(0.006f, 0.006f, 0.006f), RifleDot, id);
 
-            // Hands: palms, individual fingers and sleeves read better than single capsules.
-            RiflePart(root.transform, "TriggerPalm", PrimitiveType.Capsule, new Vector3(0.065f, -0.19f, -0.15f), new Vector3(0.095f, 0.16f, 0.09f), Glove, Quaternion.Euler(35f, 0f, -18f));
-            for (int i = 0; i < 3; i++)
-                RiflePart(root.transform, "TriggerFinger_" + i, PrimitiveType.Capsule, new Vector3(0.04f + i * 0.015f, -0.235f - i * 0.005f, -0.11f), new Vector3(0.032f, 0.09f, 0.032f), Glove, Quaternion.Euler(15f, 0f, 0f));
-            RiflePart(root.transform, "TriggerThumb", PrimitiveType.Capsule, new Vector3(0.075f, -0.16f, -0.09f), new Vector3(0.035f, 0.08f, 0.035f), Glove, Quaternion.Euler(50f, 0f, 20f));
-            RiflePart(root.transform, "SupportPalm", PrimitiveType.Capsule, new Vector3(-0.085f, -0.085f, 0.31f), new Vector3(0.1f, 0.14f, 0.09f), Glove, Quaternion.Euler(70f, 0f, 20f));
-            for (int i = 0; i < 3; i++)
-                RiflePart(root.transform, "SupportFinger_" + i, PrimitiveType.Capsule, new Vector3(-0.055f - i * 0.012f, -0.12f, 0.3f + i * 0.018f), new Vector3(0.035f, 0.1f, 0.035f), Glove, Quaternion.Euler(70f, 0f, -10f));
-            RiflePart(root.transform, "SupportThumb", PrimitiveType.Capsule, new Vector3(-0.06f, -0.06f, 0.36f), new Vector3(0.035f, 0.08f, 0.035f), Glove, Quaternion.Euler(85f, 0f, 25f));
-            RiflePart(root.transform, "SupportSleeve", PrimitiveType.Capsule, new Vector3(-0.15f, -0.23f, 0.43f), new Vector3(0.12f, 0.25f, 0.12f), Cloth, Quaternion.Euler(52f, 0f, 20f));
-            RiflePart(root.transform, "TriggerSleeve", PrimitiveType.Capsule, new Vector3(0.12f, -0.3f, -0.25f), new Vector3(0.11f, 0.22f, 0.11f), Cloth, Quaternion.Euler(28f, 0f, -15f));
+            // Weapon-only viewmodel: no hands or sleeve capsules.
 
             // Short-range fill keeps the viewmodel readable without lighting the whole level.
             GameObject fillGo = new GameObject("WeaponFillLight");
@@ -1788,10 +1778,6 @@ namespace LastStand.Editor
                 new Vector3(0.046f, 0.01f, 0.046f), FlashlightLens, false);
             CreatePrimitive(visual.transform, "Grip", PrimitiveType.Cube, new Vector3(0f, -0.1f, -0.025f),
                 new Vector3(0.07f, 0.16f, 0.085f), Stock, false).transform.localRotation = Quaternion.Euler(0f, 0f, 8f);
-            CreatePrimitive(visual.transform, "HoldingHand", PrimitiveType.Capsule, new Vector3(0.012f, -0.145f, -0.025f),
-                new Vector3(0.1f, 0.16f, 0.1f), Glove, false).transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
-            CreatePrimitive(visual.transform, "Sleeve", PrimitiveType.Capsule, new Vector3(0.06f, -0.32f, -0.1f),
-                new Vector3(0.12f, 0.24f, 0.12f), ClothOlive, false).transform.localRotation = Quaternion.Euler(-22f, 0f, -26f);
 
             GameObject beamGo = new GameObject("HandFlashlight");
             beamGo.transform.SetParent(root.transform, false);
