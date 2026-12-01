@@ -62,7 +62,8 @@ namespace LastStand
         public string AmmoText => ammoInMagazine.ToString("00") + " / " + reserveAmmo.ToString("000");
 
         bool CanFight => gameManager != null &&
-            (gameManager.State == GameState.Playing || gameManager.State == GameState.Approach) &&
+            (gameManager.State == GameState.Playing || gameManager.State == GameState.Approach ||
+             gameManager.State == GameState.Chapter) &&
             player != null && player.IsAlive;
 
         void Awake()

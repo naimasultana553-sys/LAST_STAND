@@ -22,6 +22,7 @@ namespace LastStand
         [Header("Level zones")]
         public GameObject warehouseEnvironment;
         public ApproachEnvironment approach;
+        public MansionChapter chapter;
 
         [Header("Level")]
         public Transform[] spawnPoints;
@@ -33,7 +34,7 @@ namespace LastStand
         public WaveDefinition[] waves;
 
         public GameState State { get; private set; } = GameState.Home;
-        public bool CanPause => State == GameState.Playing || State == GameState.Approach;
+        public bool CanPause => State == GameState.Playing || State == GameState.Approach || State == GameState.Chapter;
         public int Kills => kills;
         public int WavesCleared => wavesCleared;
         public float Elapsed => elapsed;
@@ -64,6 +65,7 @@ namespace LastStand
             if (Audio == null) Audio = FindFirstObjectByType<AudioManager>();
             if (Slots == null) Slots = FindFirstObjectByType<AssetSlots>();
             if (approach == null) approach = FindFirstObjectByType<ApproachEnvironment>();
+            if (chapter == null) chapter = FindFirstObjectByType<MansionChapter>();
 
             if (pickups != null)
                 foreach (Pickup pickup in pickups)
@@ -82,7 +84,7 @@ namespace LastStand
 
         void Update()
         {
-            if (State != GameState.Playing && State != GameState.Approach)
+            if (State != GameState.Playing && State != GameState.Approach && State != GameState.Chapter)
                 return;
 
             // The approach clock is visible during the walk, then reset at the mansion door.
@@ -96,11 +98,16 @@ namespace LastStand
                 return;
             }
 
+            // Chapter progression is handled by MansionChapter (interactions and thresholds).
+            if (State == GameState.Chapter)
+                return;
+
             UpdateWaves();
         }
 
         void EnterHome()
         {
+            if (chapter != null) chapter.End();
             if (approach != null && approach.IsActive) approach.Deactivate();
             if (warehouseEnvironment != null) warehouseEnvironment.SetActive(true);
 
@@ -136,6 +143,7 @@ namespace LastStand
         void BeginApproach()
         {
             transitioning = false;
+            if (chapter != null) chapter.End();
             ClearZombies();
             ResetPickups();
 
@@ -197,6 +205,7 @@ namespace LastStand
         void BeginRun()
         {
             transitioning = false;
+            if (chapter != null) chapter.End();
             if (approach != null && approach.IsActive) approach.Deactivate();
             if (warehouseEnvironment != null) warehouseEnvironment.SetActive(true);
 
@@ -381,13 +390,58 @@ namespace LastStand
             return valid[Random.Range(0, valid.Count)];
         }
 
+        /// <summary>
+        /// Spawns one infected at an explicit chapter position. Uses the same prefab slots,
+        /// navigation sampling and blood effects as the original warehouse waves.
+        /// </summary>
+        public Zombie SpawnZombieAt(ZombieKind kind, Vector3 position, float speedMultiplier, float healthMultiplier)
+        {
+            if (Slots == null)
+                return null;
+
+            GameObject prefab = Slots.GetZombiePrefab(kind);
+            if (prefab == null)
+            {
+                Debug.LogError("Last Stand: missing zombie prefab slot for " + kind);
+                return null;
+            }
+
+            if (NavMesh.SamplePosition(position, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+                position = hit.position;
+
+            GameObject instance = Instantiate(prefab, position, Quaternion.identity);
+            instance.name = "Infected_" + kind + "_Chapter";
+            Zombie zombie = instance.GetComponent<Zombie>();
+            if (zombie == null)
+                zombie = instance.AddComponent<Zombie>();
+            zombie.bloodDecalPrefab = bloodDecalPrefab;
+            zombie.bloodBurstPrefab = bloodBurstPrefab;
+            zombie.Configure(kind, speedMultiplier, healthMultiplier, this);
+
+            if (Player != null)
+            {
+                Vector3 direction = Player.transform.position - instance.transform.position;
+                direction.y = 0f;
+                if (direction.sqrMagnitude > 0.01f)
+                    instance.transform.rotation = Quaternion.LookRotation(direction.normalized);
+            }
+
+            activeZombies.Add(zombie);
+            return zombie;
+        }
+
         public void OnZombieKilled(Zombie zombie)
         {
-            if (zombie == null)
-                return;
-            activeZombies.Remove(zombie);
-            kills++;
-            if (Hud != null) Hud.SetKills(kills);
+            if (zombie != null)
+            {
+                activeZombies.Remove(zombie);
+                kills++;
+                // The chapter owns its own kill counter while it is active.
+                if (Hud != null && State != GameState.Chapter) Hud.SetKills(kills);
+            }
+
+            if (chapter != null && chapter.IsActive)
+                chapter.OnZombieKilled(zombie);
         }
 
         public void OnPlayerDied()
@@ -413,6 +467,72 @@ namespace LastStand
             if (Player != null) Player.SetCursorLock(false);
             SetGameplayCamera(false);
             if (UI != null) UI.ShowVictory(Stats);
+            if (Audio != null) Audio.SetHomeAudio(true);
+        }
+
+        /// <summary>Opt-in continuation offered only on the SURVIVOR screen.</summary>
+        public void ContinueToChapter()
+        {
+            if (transitioning || State != GameState.Victory)
+                return;
+
+            transitioning = true;
+            if (Audio != null) Audio.PlayStinger();
+            if (UI != null) UI.Transition(BeginChapter);
+            else BeginChapter();
+        }
+
+        void BeginChapter()
+        {
+            transitioning = false;
+            ClearZombies();
+            ResetPickups();
+
+            // Chapter objectives use their own counters; the warehouse stats stay intact.
+            kills = 0;
+            elapsed = 0f;
+            wavesCleared = waves != null ? waves.Length : 3;
+            currentWaveIndex = 0;
+            spawnedThisWave = 0;
+            waveActive = false;
+            spawnQueue.Clear();
+
+            if (Player != null)
+            {
+                Player.ResetRun();
+                Player.gameObject.layer = 2;
+            }
+            if (Weapon != null) Weapon.ResetWeapon();
+            if (Hud != null)
+            {
+                Hud.SetHealth(Player != null ? Player.Health : 100, Player != null ? Player.maxHealth : 100);
+                Hud.SetAmmo(Weapon != null ? Weapon.AmmoText : "30 / 120");
+            }
+
+            State = GameState.Chapter;
+            if (UI != null) UI.ShowPlaying();
+            SetGameplayCamera(true);
+            if (Player != null) Player.SetCursorLock(true);
+            if (Audio != null) Audio.SetHomeAudio(false);
+
+            if (chapter != null)
+                chapter.Begin(this);
+            else
+                Debug.LogError("Last Stand: MansionChapter is missing from the built scene.");
+        }
+
+        public void OnEscaped()
+        {
+            if (State != GameState.Chapter)
+                return;
+
+            State = GameState.Escaped;
+            if (Weapon != null) Weapon.CancelReload();
+            if (chapter != null) chapter.End();
+            if (Hud != null) Hud.SetVisible(false);
+            if (Player != null) Player.SetCursorLock(false);
+            SetGameplayCamera(false);
+            if (UI != null) UI.ShowEscaped(Stats);
             if (Audio != null) Audio.SetHomeAudio(true);
         }
 
@@ -512,6 +632,21 @@ namespace LastStand
             EnterMansionFromApproach();
         }
 
+        public void DebugContinueChapter()
+        {
+            ContinueToChapter();
+        }
+
+        public string DebugChapterStage()
+        {
+            return chapter != null ? chapter.DebugStage() : "none";
+        }
+
+        public void DebugAdvanceChapter()
+        {
+            if (chapter != null) chapter.DebugAdvance();
+        }
+
         public void DebugOpenDoor()
         {
             if (approach != null && approach.door != null) approach.door.DebugOpen();
@@ -522,7 +657,8 @@ namespace LastStand
             return "state=" + State + " kills=" + kills + " waves=" + wavesCleared +
                    " alive=" + activeZombies.Count + " hp=" + (Player != null ? Player.Health : -1) +
                    " ammo=" + (Weapon != null ? Weapon.AmmoText : "n/a") + " time=" + elapsed.ToString("0.0") +
-                   " approach=" + (approach != null && approach.IsActive);
+                   " approach=" + (approach != null && approach.IsActive) +
+                   " chapter=" + (chapter != null ? chapter.DebugStage() : "none");
         }
     }
 }

@@ -62,6 +62,14 @@ namespace LastStand
             waveText.gameObject.SetActive(true);
         }
 
+        /// <summary>Chapter mode reuses the wave label slot for the location name.</summary>
+        public void SetWaveLabel(string label)
+        {
+            if (waveText == null) return;
+            waveText.text = label;
+            waveText.gameObject.SetActive(true);
+        }
+
         public void SetTimer(float elapsed)
         {
             if (timerText == null) return;

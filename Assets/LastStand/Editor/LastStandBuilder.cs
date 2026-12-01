@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using TMPro;
 using Unity.AI.Navigation;
@@ -57,6 +58,7 @@ namespace LastStand.Editor
             CreatePlayer(systems.transform, out player, out playerCamera, out playerController, out weaponController);
 
             Pickup[] pickups = CreatePickups(systems.transform);
+            MansionChapter chapter = CreateChapter(systems.transform, audioManager);
 
             GameManager gameManager = new GameObject("GameManager").AddComponent<GameManager>();
             gameManager.transform.SetParent(systems.transform, false);
@@ -68,6 +70,7 @@ namespace LastStand.Editor
             gameManager.Slots = slots;
             gameManager.warehouseEnvironment = environment;
             gameManager.approach = approach;
+            gameManager.chapter = chapter;
             gameManager.spawnPoints = spawnPoints;
             gameManager.pickups = pickups;
             gameManager.bloodDecalPrefab = LastStandAssetFactory.BloodDecal;
@@ -94,8 +97,14 @@ namespace LastStand.Editor
             playerController.weapon = weaponController;
             weaponController.hud = hud;
             approach.door.hud = hud;
+            chapter.gameManager = gameManager;
+            chapter.player = playerController;
+            chapter.hud = hud;
+            chapter.audioManager = audioManager;
 
             BakeNavigation(environment);
+            BakeNavigation(chapter.root);
+            EnableChapterDoorCollision(chapter);
             WriteReadme();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -1205,6 +1214,336 @@ namespace LastStand.Editor
             return pickups;
         }
 
+        // ------------------------------------------------------- optional mansion chapter
+
+        /// <summary>
+        /// Builds the post-SURVIVOR chapter far beyond the player camera far plane so it can
+        /// stay active (and keep its NavMeshData) without appearing in the warehouse game.
+        /// </summary>
+        static MansionChapter CreateChapter(Transform parent, AudioManager audio)
+        {
+            GameObject controllerGo = new GameObject("MansionChapter");
+            controllerGo.transform.SetParent(parent, false);
+            MansionChapter chapter = controllerGo.AddComponent<MansionChapter>();
+            chapter.audioManager = audio;
+            chapter.foyerKillsRequired = 10;
+            chapter.spawnDelay = 2.4f;
+
+            GameObject root = new GameObject("MANSION_CHAPTER");
+            root.transform.SetParent(parent, false);
+            root.transform.position = new Vector3(300f, 0f, 0f);
+            chapter.root = root;
+
+            List<ChapterInteractable> interactions = new List<ChapterInteractable>();
+            List<Pickup> chapterPickups = new List<Pickup>();
+            List<Light> powered = new List<Light>();
+
+            chapter.foyerStart = ChapterPoint(root.transform, "ChapterPlayerStart", new Vector3(0f, 0.05f, -7f));
+            chapter.cellarArrival = ChapterPoint(root.transform, "CellarArrival", new Vector3(0f, 0.05f, 13f));
+            chapter.upperArrival = ChapterPoint(root.transform, "UpperArrival", new Vector3(0f, 4.05f, 42f));
+            chapter.garageArrival = ChapterPoint(root.transform, "GarageArrival", new Vector3(-19.5f, 0.05f, -5f));
+
+            // ---- foyer -------------------------------------------------------------
+            CreateBox(root.transform, "FoyerFloor", new Vector3(0f, -0.1f, 0f), new Vector3(22f, 0.2f, 20f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FoyerCeiling", new Vector3(0f, 5.4f, 0f), new Vector3(22f, 0.3f, 20f), LastStandAssetFactory.ConcreteDark, false);
+            CreateBox(root.transform, "FoyerWall_S", new Vector3(0f, 2.5f, -10f), new Vector3(22f, 5f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FoyerWall_N_L", new Vector3(-7f, 2.5f, 10f), new Vector3(8f, 5f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FoyerWall_N_R", new Vector3(7f, 2.5f, 10f), new Vector3(8f, 5f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FoyerLintel_N", new Vector3(0f, 4.2f, 10f), new Vector3(4f, 1.6f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FoyerWall_W_N", new Vector3(-11f, 2.5f, 3.5f), new Vector3(0.4f, 5f, 13f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FoyerWall_W_S", new Vector3(-11f, 2.5f, -8.5f), new Vector3(0.4f, 5f, 3f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FoyerWall_E", new Vector3(11f, 2.5f, 0f), new Vector3(0.4f, 5f, 20f), LastStandAssetFactory.Stone, true);
+
+            for (int i = -2; i <= 2; i++)
+            {
+                CreateBox(root.transform, "FoyerColumn_" + i, new Vector3(i * 4f, 2.4f, 2f), new Vector3(0.5f, 4.8f, 0.5f), LastStandAssetFactory.StoneTrim, true);
+                CreateBox(root.transform, "FoyerWallCourse_" + i, new Vector3(0f, 0.9f + i * 0.8f, 9.76f), new Vector3(21f, 0.08f, 0.08f), LastStandAssetFactory.StoneTrim, false);
+            }
+            CreateDamagedFurniture(root.transform, new Vector3(4f, 0f, -3f));
+            CreateDamagedFurniture(root.transform, new Vector3(-4f, 0f, 6f));
+            ChapterBlood(root.transform, new Vector3(2f, 0.015f, 3f), new Vector3(2.4f, 0.02f, 1.5f), 18f, false);
+            ChapterBlood(root.transform, new Vector3(-5f, 0.016f, -2f), new Vector3(1.6f, 0.02f, 1.1f), -32f, true);
+            CreateChapterLamp(root.transform, "FoyerLamp_L", new Vector3(-6f, 4.3f, -4f), new Color(1f, 0.68f, 0.34f), 3.8f, 12f, null);
+            CreateChapterLamp(root.transform, "FoyerLamp_R", new Vector3(6f, 4.3f, 4f), new Color(0.72f, 0.78f, 0.82f), 3.2f, 12f, null);
+
+            // Cabinet and rusty cellar key.
+            CreateBox(root.transform, "KeyCabinet", new Vector3(-8f, 0.7f, -3f), new Vector3(2.2f, 1.4f, 0.9f), LastStandAssetFactory.Wood, true);
+            CreateBox(root.transform, "KeyCabinetDoor", new Vector3(-8f, 0.75f, -2.53f), new Vector3(1.9f, 1.2f, 0.08f), LastStandAssetFactory.Rust, false);
+            GameObject keyVisual = new GameObject("CellarKeyVisual");
+            keyVisual.transform.SetParent(root.transform, false);
+            keyVisual.transform.localPosition = new Vector3(-8f, 1.52f, -3f);
+            CreateBox(keyVisual.transform, "Shaft", Vector3.zero, new Vector3(0.5f, 0.07f, 0.07f), LastStandAssetFactory.Metal, false);
+            GameObject bow = CreateCylinder(keyVisual.transform, "Bow", new Vector3(-0.28f, 0f, 0f), new Vector3(0.16f, 0.04f, 0.16f), LastStandAssetFactory.Metal, false);
+            bow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ChapterInteractable cellarKey = CreateChapterItem(root.transform, "CellarKeyInteract", ChapterInteraction.CellarKey, keyVisual.transform.localPosition, 3.6f);
+            cellarKey.visualRoot = keyVisual;
+            interactions.Add(cellarKey);
+
+            ChapterInteractable cellarDoor = CreateChapterDoor(root.transform, "CellarDoor", ChapterInteraction.CellarDoor, new Vector3(0f, 0.05f, 10f), 0f);
+            interactions.Add(cellarDoor);
+
+            // ---- cellar corridor and cellar ----------------------------------------
+            CreateBox(root.transform, "CellarCorridorFloor", new Vector3(0f, -0.1f, 18f), new Vector3(8f, 0.2f, 18f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "CellarCorridorCeiling", new Vector3(0f, 4.5f, 18f), new Vector3(8f, 0.3f, 18f), LastStandAssetFactory.ConcreteDark, false);
+            CreateBox(root.transform, "CellarCorridor_W", new Vector3(-4.2f, 2.2f, 18f), new Vector3(0.4f, 4.4f, 18f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "CellarCorridor_E", new Vector3(4.2f, 2.2f, 18f), new Vector3(0.4f, 4.4f, 18f), LastStandAssetFactory.Stone, true);
+            for (int i = 0; i < 4; i++)
+                CreateBox(root.transform, "CellarArch_" + i, new Vector3(0f, 3.9f, 12f + i * 4f), new Vector3(8f, 0.22f, 0.35f), LastStandAssetFactory.StoneTrim, false);
+            CreateChapterLamp(root.transform, "CellarCorridorLamp", new Vector3(0f, 3.8f, 16f), new Color(1f, 0.6f, 0.28f), 2.6f, 9f, null);
+
+            CreateBox(root.transform, "CellarFloor", new Vector3(0f, -0.1f, 30f), new Vector3(18f, 0.2f, 16f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "CellarCeiling", new Vector3(0f, 4.6f, 30f), new Vector3(18f, 0.3f, 16f), LastStandAssetFactory.ConcreteDark, false);
+            CreateBox(root.transform, "CellarWall_S_L", new Vector3(-6.5f, 2.2f, 22f), new Vector3(5f, 4.4f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "CellarWall_S_R", new Vector3(6.5f, 2.2f, 22f), new Vector3(5f, 4.4f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "CellarWall_N_L", new Vector3(-6f, 2.2f, 38f), new Vector3(6f, 4.4f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "CellarWall_N_R", new Vector3(6f, 2.2f, 38f), new Vector3(6f, 4.4f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "CellarWall_W", new Vector3(-9f, 2.2f, 30f), new Vector3(0.4f, 4.4f, 16f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "CellarWall_E", new Vector3(9f, 2.2f, 30f), new Vector3(0.4f, 4.4f, 16f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "FuseBench", new Vector3(0f, 0.6f, 34f), new Vector3(3.2f, 1.2f, 1.2f), LastStandAssetFactory.Wood, true);
+            CreateBox(root.transform, "FuseBenchVice", new Vector3(-0.9f, 1.35f, 34f), new Vector3(0.5f, 0.35f, 0.5f), LastStandAssetFactory.Rust, false);
+            ChapterBlood(root.transform, new Vector3(-3f, 0.016f, 28f), new Vector3(2f, 0.02f, 1.4f), 42f, false);
+            ChapterBlood(root.transform, new Vector3(4f, 0.016f, 33f), new Vector3(1.4f, 0.02f, 2.2f), -12f, true);
+            CreateChapterLamp(root.transform, "CellarStairLamp", new Vector3(0f, 4f, 36f), new Color(1f, 0.7f, 0.38f), 3f, 10f, powered);
+
+            GameObject fuseVisual = new GameObject("FuseVisual");
+            fuseVisual.transform.SetParent(root.transform, false);
+            fuseVisual.transform.localPosition = new Vector3(0f, 1.38f, 34f);
+            CreateCylinder(fuseVisual.transform, "GlassBody", Vector3.zero, new Vector3(0.13f, 0.34f, 0.13f), LastStandAssetFactory.Glass, false);
+            CreateBox(fuseVisual.transform, "MetalCap", new Vector3(0f, 0.38f, 0f), new Vector3(0.24f, 0.12f, 0.24f), LastStandAssetFactory.Metal, false);
+            ChapterInteractable fuse = CreateChapterItem(root.transform, "FuseInteract", ChapterInteraction.Fuse, fuseVisual.transform.localPosition, 3.6f);
+            fuse.visualRoot = fuseVisual;
+            interactions.Add(fuse);
+
+            // Ramp into the upper floor: 4 m rise over 8 m, inside NavMeshAgent slope limits.
+            GameObject ramp = CreateBox(root.transform, "StairRamp", new Vector3(0f, 2f, 37f), new Vector3(5f, 0.3f, 8f), LastStandAssetFactory.ConcreteDark, true);
+            ramp.transform.localRotation = Quaternion.Euler(-26.565f, 0f, 0f);
+            CreateBox(root.transform, "RampRail_L", new Vector3(-2.6f, 2.2f, 37f), new Vector3(0.16f, 0.16f, 8f), LastStandAssetFactory.Rust, false);
+            CreateBox(root.transform, "RampRail_R", new Vector3(2.6f, 2.2f, 37f), new Vector3(0.16f, 0.16f, 8f), LastStandAssetFactory.Rust, false);
+
+            // ---- upper floor -------------------------------------------------------
+            CreateBox(root.transform, "UpperFloor", new Vector3(0f, 3.9f, 48f), new Vector3(18f, 0.2f, 16f), LastStandAssetFactory.Wood, true);
+            CreateBox(root.transform, "UpperCeiling", new Vector3(0f, 9.2f, 48f), new Vector3(18f, 0.3f, 16f), LastStandAssetFactory.ConcreteDark, false);
+            CreateBox(root.transform, "UpperWall_S_L", new Vector3(-6f, 6.5f, 40f), new Vector3(6f, 5.2f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "UpperWall_S_R", new Vector3(6f, 6.5f, 40f), new Vector3(6f, 5.2f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "UpperWall_N", new Vector3(0f, 6.5f, 56f), new Vector3(18f, 5.2f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "UpperWall_W", new Vector3(-9f, 6.5f, 48f), new Vector3(0.4f, 5.2f, 16f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "UpperWall_E", new Vector3(9f, 6.5f, 48f), new Vector3(0.4f, 5.2f, 16f), LastStandAssetFactory.Stone, true);
+            for (int i = 0; i < 3; i++)
+            {
+                CreateBox(root.transform, "UpperBeam_" + i, new Vector3(0f, 8.8f, 44f + i * 5f), new Vector3(18f, 0.28f, 0.35f), LastStandAssetFactory.BarkDark, false);
+                CreateBox(root.transform, "UpperPanel_" + i, new Vector3(-7.5f, 6f, 44f + i * 5f), new Vector3(1.6f, 2.2f, 0.12f), LastStandAssetFactory.LampGlow, false);
+            }
+            CreateDamagedFurniture(root.transform, new Vector3(-5f, 4f, 50f));
+            ChapterBlood(root.transform, new Vector3(0f, 4.015f, 46f), new Vector3(2.2f, 0.02f, 1.6f), 24f, true);
+            CreateChapterLamp(root.transform, "UpperLamp_L", new Vector3(-5f, 7.8f, 45f), new Color(1f, 0.7f, 0.36f), 3.4f, 11f, powered);
+            CreateChapterLamp(root.transform, "UpperLamp_R", new Vector3(5f, 7.8f, 51f), new Color(0.74f, 0.8f, 0.84f), 3f, 11f, powered);
+
+            CreateBox(root.transform, "CarKeyDesk", new Vector3(5f, 4.55f, 52f), new Vector3(2.6f, 1.1f, 1.1f), LastStandAssetFactory.Wood, true);
+            GameObject carKeyVisual = new GameObject("CarKeyVisual");
+            carKeyVisual.transform.SetParent(root.transform, false);
+            carKeyVisual.transform.localPosition = new Vector3(5f, 5.22f, 52f);
+            CreateBox(carKeyVisual.transform, "Fob", Vector3.zero, new Vector3(0.38f, 0.08f, 0.16f), LastStandAssetFactory.Metal, false);
+            CreateBox(carKeyVisual.transform, "Blade", new Vector3(0.25f, 0f, 0f), new Vector3(0.22f, 0.04f, 0.07f), LastStandAssetFactory.RifleMetal, false);
+            ChapterInteractable carKey = CreateChapterItem(root.transform, "CarKeyInteract", ChapterInteraction.CarKey, carKeyVisual.transform.localPosition, 3.6f);
+            carKey.visualRoot = carKeyVisual;
+            interactions.Add(carKey);
+
+            // ---- garage ------------------------------------------------------------
+            ChapterInteractable garageDoor = CreateChapterDoor(root.transform, "GarageDoor", ChapterInteraction.GarageDoor, new Vector3(-11f, 0.05f, -5f), 90f);
+            interactions.Add(garageDoor);
+
+            CreateBox(root.transform, "GarageFloor", new Vector3(-19f, -0.1f, -5f), new Vector3(16f, 0.2f, 14f), LastStandAssetFactory.Concrete, true);
+            CreateBox(root.transform, "GarageCeiling", new Vector3(-19f, 4.6f, -5f), new Vector3(16f, 0.3f, 14f), LastStandAssetFactory.ConcreteDark, false);
+            CreateBox(root.transform, "GarageWall_E_N", new Vector3(-11f, 2.2f, 2.5f), new Vector3(0.4f, 4.4f, 5f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "GarageWall_E_S", new Vector3(-11f, 2.2f, -9.5f), new Vector3(0.4f, 4.4f, 5f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "GarageWall_W", new Vector3(-27f, 2.2f, -5f), new Vector3(0.4f, 4.4f, 14f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "GarageWall_N", new Vector3(-19f, 2.2f, 2f), new Vector3(16f, 4.4f, 0.4f), LastStandAssetFactory.Stone, true);
+            CreateBox(root.transform, "GarageWall_S", new Vector3(-19f, 2.2f, -12f), new Vector3(16f, 4.4f, 0.4f), LastStandAssetFactory.Stone, true);
+            for (int i = 0; i < 3; i++)
+                CreateBox(root.transform, "GarageBeam_" + i, new Vector3(-24f + i * 5f, 4.1f, -5f), new Vector3(0.25f, 0.25f, 14f), LastStandAssetFactory.Rust, false);
+            ChapterBlood(root.transform, new Vector3(-16f, 0.016f, -8f), new Vector3(1.8f, 0.02f, 1.2f), -18f, false);
+            CreateChapterLamp(root.transform, "GarageLamp", new Vector3(-19f, 3.8f, -5f), new Color(1f, 0.72f, 0.35f), 3.4f, 12f, powered);
+
+            GameObject car = new GameObject("AbandonedCar");
+            car.transform.SetParent(root.transform, false);
+            car.transform.localPosition = new Vector3(-22f, 0.12f, -5f);
+            car.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            CreateBox(car.transform, "CarBody", Vector3.zero, new Vector3(4.4f, 1.1f, 2f), LastStandAssetFactory.Rust, true);
+            CreateBox(car.transform, "CarCabin", new Vector3(-0.2f, 0.95f, 0f), new Vector3(2.4f, 0.8f, 1.75f), LastStandAssetFactory.Glass, false);
+            CreateBox(car.transform, "CarBumper", new Vector3(2.25f, -0.2f, 0f), new Vector3(0.25f, 0.25f, 2.1f), LastStandAssetFactory.Metal, false);
+            for (int x = -1; x <= 1; x += 2)
+            {
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    GameObject wheel = CreateCylinder(car.transform, "Wheel", new Vector3(x * 1.5f, -0.45f, z * 1.02f), new Vector3(0.36f, 0.16f, 0.36f), LastStandAssetFactory.RifleRubber, false);
+                    wheel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                }
+            }
+            ChapterInteractable carInteract = CreateChapterItem(root.transform, "CarInteract", ChapterInteraction.Car, new Vector3(-19.8f, 1f, -5f), 4f);
+            interactions.Add(carInteract);
+
+            // ---- spawn points ------------------------------------------------------
+            Vector3[] foyer =
+            {
+                new Vector3(-7f, 0.05f, -5f), new Vector3(7f, 0.05f, -5f),
+                new Vector3(-8f, 0.05f, 2f), new Vector3(8f, 0.05f, 2f),
+                new Vector3(-5f, 0.05f, 7f), new Vector3(5f, 0.05f, 7f),
+                new Vector3(-2f, 0.05f, 4f), new Vector3(2f, 0.05f, 4f),
+                new Vector3(-6f, 0.05f, -1f), new Vector3(6f, 0.05f, -1f)
+            };
+            chapter.foyerSpawns = ChapterPoints(root.transform, "FoyerSpawn", foyer);
+            chapter.followerSpawns = ChapterPoints(root.transform, "FollowerSpawn", new[]
+            {
+                new Vector3(0f, 0.05f, 12f), new Vector3(2f, 0.05f, 15f)
+            });
+            chapter.cellarSpawns = ChapterPoints(root.transform, "CellarSpawn", new[]
+            {
+                new Vector3(-6f, 0.05f, 28f), new Vector3(6f, 0.05f, 32f), new Vector3(0f, 0.05f, 36f)
+            });
+            chapter.upperSpawns = ChapterPoints(root.transform, "UpperSpawn", new[]
+            {
+                new Vector3(-5f, 4.05f, 46f), new Vector3(5f, 4.05f, 48f), new Vector3(0f, 4.05f, 53f)
+            });
+            chapter.garageSpawns = ChapterPoints(root.transform, "GarageSpawn", new[]
+            {
+                new Vector3(-16f, 0.05f, -8f), new Vector3(-17f, 0.05f, -2f)
+            });
+
+            // ---- supplies ----------------------------------------------------------
+            GameObject suppliesRoot = new GameObject("ChapterPickups");
+            suppliesRoot.transform.SetParent(root.transform, false);
+            Vector3[] supplyPositions =
+            {
+                new Vector3(-6f, 0.45f, 28f), new Vector3(6f, 0.45f, 32f),
+                new Vector3(-4f, 4.45f, 48f), new Vector3(-16f, 0.45f, -5f)
+            };
+            GameObject[] supplyPrefabs =
+            {
+                LastStandAssetFactory.HealthPickup, LastStandAssetFactory.AmmoPickup,
+                LastStandAssetFactory.AmmoPickup, LastStandAssetFactory.HealthPickup
+            };
+            for (int i = 0; i < supplyPositions.Length; i++)
+            {
+                GameObject instance = PrefabUtility.InstantiatePrefab(supplyPrefabs[i]) as GameObject;
+                instance.name = "ChapterSupply_" + (i + 1);
+                instance.transform.SetParent(suppliesRoot.transform, false);
+                instance.transform.localPosition = supplyPositions[i];
+                chapterPickups.Add(instance.GetComponent<Pickup>());
+            }
+
+            chapter.interactables = interactions.ToArray();
+            chapter.chapterPickups = chapterPickups.ToArray();
+            chapter.poweredLights = powered.ToArray();
+            return chapter;
+        }
+
+        static Transform ChapterPoint(Transform parent, string name, Vector3 localPosition)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localRotation = Quaternion.identity;
+            return go.transform;
+        }
+
+        static Transform[] ChapterPoints(Transform parent, string prefix, Vector3[] positions)
+        {
+            Transform[] points = new Transform[positions.Length];
+            for (int i = 0; i < positions.Length; i++)
+                points[i] = ChapterPoint(parent, prefix + "_" + i.ToString("00"), positions[i]);
+            return points;
+        }
+
+        static ChapterInteractable CreateChapterItem(Transform parent, string name, ChapterInteraction kind, Vector3 localPosition, float radius)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            ChapterInteractable item = go.AddComponent<ChapterInteractable>();
+            item.kind = kind;
+            item.interactRadius = radius;
+            return item;
+        }
+
+        static ChapterInteractable CreateChapterDoor(Transform parent, string name, ChapterInteraction kind, Vector3 localPosition, float yaw)
+        {
+            GameObject doorGo = new GameObject(name);
+            doorGo.transform.SetParent(parent, false);
+            doorGo.transform.localPosition = localPosition;
+            doorGo.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+            ChapterInteractable door = doorGo.AddComponent<ChapterInteractable>();
+            door.kind = kind;
+            door.interactRadius = 4.8f;
+            door.openAngle = -105f;
+            door.openDuration = 3.2f;
+
+            GameObject pivot = new GameObject("DoorPivot");
+            pivot.transform.SetParent(doorGo.transform, false);
+            pivot.transform.localPosition = new Vector3(-1.8f, 0f, 0f);
+            door.doorPivot = pivot.transform;
+
+            GameObject leaf = CreateBox(pivot.transform, "DoorLeaf", new Vector3(1.8f, 2.2f, 0f),
+                new Vector3(3.6f, 4.4f, 0.24f), LastStandAssetFactory.Wood, false);
+            BoxCollider blocker = leaf.AddComponent<BoxCollider>();
+            door.blockers = new[] { blocker };
+            door.SetCollision(false);
+
+            for (int p = 0; p < 2; p++)
+                CreateBox(pivot.transform, "CarvedPanel_" + p, new Vector3(1.8f, 1.3f + p * 1.8f, -0.14f),
+                    new Vector3(2.7f, 1.2f, 0.05f), LastStandAssetFactory.Roof, false);
+            CreatePrimitive(pivot.transform, "IronHandle", PrimitiveType.Sphere, new Vector3(3.2f, 2.2f, -0.19f),
+                new Vector3(0.16f, 0.16f, 0.12f), LastStandAssetFactory.Metal, false);
+            return door;
+        }
+
+        static Light CreateChapterLamp(Transform parent, string name, Vector3 localPosition, Color color,
+            float intensity, float range, List<Light> powered)
+        {
+            GameObject lamp = new GameObject(name);
+            lamp.transform.SetParent(parent, false);
+            lamp.transform.localPosition = localPosition;
+            CreatePrimitive(lamp.transform, "Glow", PrimitiveType.Sphere, Vector3.zero,
+                new Vector3(0.22f, 0.22f, 0.22f), LastStandAssetFactory.LampGlow, false);
+
+            Light light = lamp.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = color;
+            light.intensity = intensity;
+            light.range = range;
+            light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.72f;
+            light.shadowBias = 0.04f;
+
+            FlickerLight flicker = lamp.AddComponent<FlickerLight>();
+            flicker.target = light;
+            flicker.baseIntensity = intensity;
+            flicker.noiseAmount = 0.22f;
+            flicker.blackoutChance = 0.01f;
+
+            if (powered != null) powered.Add(light);
+            return light;
+        }
+
+        static void ChapterBlood(Transform parent, Vector3 localPosition, Vector3 scale, float yaw, bool fresh)
+        {
+            GameObject stain = CreateBox(parent, "ChapterBloodStain", localPosition, scale,
+                fresh ? LastStandAssetFactory.BloodFresh : LastStandAssetFactory.Blood, false);
+            stain.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        static void EnableChapterDoorCollision(MansionChapter chapter)
+        {
+            if (chapter.interactables == null)
+                return;
+            foreach (ChapterInteractable item in chapter.interactables)
+            {
+                if (item == null) continue;
+                if (item.kind == ChapterInteraction.CellarDoor || item.kind == ChapterInteraction.GarageDoor)
+                    item.SetCollision(true);
+            }
+        }
+
         static WaveDefinition[] CreateWaves()
         {
             return new[]
@@ -1429,14 +1768,15 @@ namespace LastStand.Editor
             GameObject victory = CreatePanel(canvasGo.transform, "VictoryPanel", new Color(0.012f, 0.018f, 0.014f, 0.9f));
             victory.SetActive(false);
             uiManager.victoryPanel = victory;
-            CreateText(victory.transform, "VictoryTitle", "SURVIVOR", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 235f), new Vector2(900f, 120f), 76f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
-            CreateText(victory.transform, "VictorySub", "DAWN FOUND YOU STILL BREATHING", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 150f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
+            uiManager.victoryTitle = CreateText(victory.transform, "VictoryTitle", "SURVIVOR", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 250f), new Vector2(900f, 120f), 76f, bone, TextAlignmentOptions.Center, font, FontStyles.Bold);
+            uiManager.victorySubtitle = CreateText(victory.transform, "VictorySub", "DAWN FOUND YOU STILL BREATHING", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 170f), new Vector2(900f, 44f), 24f, dimBone, TextAlignmentOptions.Center, font);
             uiManager.victoryStatsText = CreateText(victory.transform, "VictoryStats", string.Empty, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 15f), new Vector2(600f, 180f), 32f, bone, TextAlignmentOptions.Center, font);
-            CreateButton(victory.transform, "RETRY", new Vector2(0f, -165f), bone, font, ui.RestartRun);
-            CreateButton(victory.transform, "TITLE", new Vector2(0f, -255f), dimBone, font, ui.ReturnHome);
+                new Vector2(0f, 55f), new Vector2(600f, 150f), 30f, bone, TextAlignmentOptions.Center, font);
+            uiManager.continueButton = CreateButton(victory.transform, "CONTINUE", new Vector2(0f, -45f), bone, font, ui.ContinueChapter).gameObject;
+            CreateButton(victory.transform, "RETRY", new Vector2(0f, -145f), dimBone, font, ui.RestartRun);
+            CreateButton(victory.transform, "TITLE", new Vector2(0f, -235f), dimBone, font, ui.ReturnHome);
 
             // Defeat.
             GameObject defeat = CreatePanel(canvasGo.transform, "DefeatPanel", new Color(0.028f, 0.006f, 0.005f, 0.9f));

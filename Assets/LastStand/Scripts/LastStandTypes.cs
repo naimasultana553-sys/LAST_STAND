@@ -9,7 +9,9 @@ namespace LastStand
         Playing,
         Paused,
         Victory,
-        Defeat
+        Defeat,
+        Chapter,
+        Escaped
     }
 
     public enum ZombieKind

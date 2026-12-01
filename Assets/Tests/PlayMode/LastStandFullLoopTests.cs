@@ -220,4 +220,43 @@ public class LastStandFullLoopTests
         yield return new WaitForSeconds(0.4f);
         Assert.AreEqual("Defeat", Get(gm, "State").ToString(), "Expected GAME OVER after player death. " + Snapshot(gm));
     }
+
+    [UnityTest]
+    public IEnumerator MansionChapterContinueAndEscape()
+    {
+        Component gm = UnityEngine.Object.FindFirstObjectByType(ManagerType) as Component;
+        Assert.IsNotNull(gm, "GameManager missing from built scene");
+
+        Invoke(gm, "StartGame");
+        yield return new WaitForSeconds(1f);
+        Invoke(gm, "DebugEnterMansion");
+        yield return new WaitForSeconds(1f);
+        Invoke(gm, "DebugForceWin");
+        yield return new WaitForSeconds(0.4f);
+        Assert.AreEqual("Victory", Get(gm, "State").ToString(), Snapshot(gm));
+
+        Button cont = FindButton("VictoryPanel", "Button_CONTINUE");
+        Assert.IsNotNull(cont, "CONTINUE button missing or inactive on SURVIVOR screen");
+        cont.onClick.Invoke();
+        yield return new WaitForSeconds(1.2f);
+        Assert.AreEqual("Chapter", Get(gm, "State").ToString(), "CONTINUE did not start the chapter. " + Snapshot(gm));
+        Assert.AreEqual("FoyerClear", Invoke(gm, "DebugChapterStage"), Snapshot(gm));
+
+        object chapter = Get(gm, "chapter");
+        Assert.IsNotNull(chapter, "MansionChapter missing from built scene");
+        GameObject chapterRoot = Get(chapter, "root") as GameObject;
+        Assert.IsNotNull(chapterRoot, "Chapter root missing");
+        Assert.IsTrue(chapterRoot.activeSelf, "Chapter root should stay active for its NavMesh");
+
+        for (int i = 0; i < 8; i++)
+        {
+            Invoke(gm, "DebugAdvanceChapter");
+            yield return null;
+        }
+
+        Assert.AreEqual("Escaped", Get(gm, "State").ToString(), "Chapter did not reach ESCAPED. " + Snapshot(gm));
+        GameObject victoryPanel = FindObjectAnywhere("VictoryPanel");
+        Assert.IsNotNull(victoryPanel, "VictoryPanel missing after escape");
+        Assert.IsTrue(victoryPanel.activeSelf, "ESCAPED panel was not shown");
+    }
 }

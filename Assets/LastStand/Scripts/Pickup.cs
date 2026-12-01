@@ -53,7 +53,8 @@ namespace LastStand
 
         void OnTriggerEnter(Collider other)
         {
-            if (!available || gameManager == null || gameManager.State != GameState.Playing)
+            if (!available || gameManager == null ||
+                (gameManager.State != GameState.Playing && gameManager.State != GameState.Chapter))
                 return;
 
             PlayerController player = other.GetComponentInParent<PlayerController>();

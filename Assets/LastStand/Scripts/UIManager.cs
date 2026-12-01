@@ -17,7 +17,10 @@ namespace LastStand
         public GameObject settingsPanel;
         public GameObject victoryPanel;
         public GameObject defeatPanel;
+        public GameObject continueButton;
 
+        public TextMeshProUGUI victoryTitle;
+        public TextMeshProUGUI victorySubtitle;
         public TextMeshProUGUI victoryStatsText;
         public TextMeshProUGUI defeatStatsText;
         public TextMeshProUGUI sensitivityLabel;
@@ -134,6 +137,11 @@ namespace LastStand
             if (gameManager != null) gameManager.SkipApproach();
         }
 
+        public void ContinueChapter()
+        {
+            if (gameManager != null) gameManager.ContinueToChapter();
+        }
+
         public void QuitGame()
         {
             if (gameManager != null) gameManager.QuitGame();
@@ -183,6 +191,8 @@ namespace LastStand
 
         public void ShowVictory(RunStats stats)
         {
+            if (victoryTitle != null) victoryTitle.text = "SURVIVOR";
+            if (victorySubtitle != null) victorySubtitle.text = "DAWN FOUND YOU STILL BREATHING";
             if (victoryStatsText != null)
             {
                 victoryStatsText.text =
@@ -190,6 +200,25 @@ namespace LastStand
                     "\nWAVES  " + stats.wavesCleared.ToString("00") + " / 03" +
                     "\nTIME   " + stats.TimeText;
             }
+            SetPanel(continueButton, true);
+            SetPanel(victoryPanel, true);
+            SetPanel(pausePanel, false);
+            SetPanel(settingsPanel, false);
+        }
+
+        /// <summary>Chapter ending reuses the victory panel with different copy.</summary>
+        public void ShowEscaped(RunStats stats)
+        {
+            if (victoryTitle != null) victoryTitle.text = "ESCAPED";
+            if (victorySubtitle != null) victorySubtitle.text = "THE CAR VANISHES INTO THE NIGHT";
+            if (victoryStatsText != null)
+            {
+                victoryStatsText.text =
+                    "KILLS  " + stats.kills.ToString("00") +
+                    "\nCHAPTER  MANSION SEARCH" +
+                    "\nTIME   " + stats.TimeText;
+            }
+            SetPanel(continueButton, false);
             SetPanel(victoryPanel, true);
             SetPanel(pausePanel, false);
             SetPanel(settingsPanel, false);

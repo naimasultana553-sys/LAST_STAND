@@ -59,7 +59,8 @@ namespace LastStand
         public bool IsSprinting { get; private set; }
         public bool IsCrouched => crouched;
         public bool CanControl => gameManager != null &&
-            (gameManager.State == GameState.Playing || gameManager.State == GameState.Approach);
+            (gameManager.State == GameState.Playing || gameManager.State == GameState.Approach ||
+             gameManager.State == GameState.Chapter);
 
         void Awake()
         {
@@ -230,7 +231,8 @@ namespace LastStand
 
         public void TakeDamage(int amount, Vector3 source)
         {
-            if (!IsAlive || gameManager == null || gameManager.State != GameState.Playing)
+            if (!IsAlive || gameManager == null ||
+                (gameManager.State != GameState.Playing && gameManager.State != GameState.Chapter))
                 return;
 
             health = Mathf.Max(0, health - amount);
@@ -287,6 +289,35 @@ namespace LastStand
             pitch = 0f;
             if (fpsCamera != null)
                 fpsCamera.transform.localRotation = Quaternion.identity;
+        }
+
+        /// <summary>
+        /// Moves the player between zones without leaving a CharacterController capsule gap.
+        /// Used only by the opt-in chapter transition; all in-chapter doors are walked through.
+        /// </summary>
+        public void TeleportTo(Vector3 position, Quaternion rotation)
+        {
+            bool controllerEnabled = controller != null && controller.enabled;
+            if (controller != null) controller.enabled = false;
+
+            transform.position = position;
+            transform.rotation = rotation;
+            velocity = Vector3.zero;
+            yaw = rotation.eulerAngles.y;
+            pitch = 0f;
+            crouched = false;
+
+            if (controller != null)
+            {
+                controller.height = standHeight;
+                controller.center = new Vector3(0f, standHeight * 0.5f, 0f);
+                controller.enabled = controllerEnabled;
+            }
+            if (fpsCamera != null)
+            {
+                fpsCamera.transform.localPosition = new Vector3(cameraBasePosition.x, standEyeHeight, cameraBasePosition.z);
+                fpsCamera.transform.localRotation = Quaternion.identity;
+            }
         }
 
         public void SetCursorLock(bool locked)

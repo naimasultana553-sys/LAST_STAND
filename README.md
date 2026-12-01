@@ -6,7 +6,7 @@
 
 ![LAST STAND thumbnail](docs/screenshots/thumbnail.png)
 
-[![Download Windows Build](https://img.shields.io/badge/Download-Windows%20ZIP-brightgreen?style=for-the-badge&logo=github)](https://github.com/naimasultana553-sys/LAST_STAND/releases/latest/download/LAST_STAND-Windows-v1.0.2.zip)
+[![Download Windows Build](https://img.shields.io/badge/Download-Windows%20ZIP-brightgreen?style=for-the-badge&logo=github)](https://github.com/naimasultana553-sys/LAST_STAND/releases/latest/download/LAST_STAND-Windows-v1.1.0.zip)
 [![Release Notes](https://img.shields.io/badge/View-Release%20Notes-blue?style=for-the-badge&logo=github)](https://github.com/naimasultana553-sys/LAST_STAND/releases/latest)
 
 [Unity 6000.0.0f1] · [URP 17.0.3] · [C#] · [Windows 64-bit]
@@ -25,7 +25,7 @@ The aim of the project was to build a complete playable game loop rather than on
 
 This is an AI-assisted learning prototype that I expanded, tested and customised into a playable portfolio project. All current models, textures and sounds are procedural placeholders generated inside Unity; they are intentionally structured so they can be replaced with polished FBX/GLB assets, scanned textures and authored audio later.
 
-**Latest update (v1.0.2):** Removed the gloved hands and sleeve capsules from the first-person viewmodels. The rifle and flashlight now appear without pipe-like hand shapes, keeping the screen focused on the weapon while retaining the refined metal, polymer and sight details.
+**Latest update (v1.1.0):** Adds an optional **Mansion Search** chapter after `SURVIVOR`. The original three-wave warehouse game is unchanged; choosing **CONTINUE** unlocks a darker multi-room chapter with a cellar, upper floor and garage, walk-through doors, a key/fuse/car-key hunt, infected followers and an `ESCAPED` ending.
 
 ---
 
@@ -34,7 +34,7 @@ This is an AI-assisted learning prototype that I expanded, tested and customised
 You do not need Unity installed to play the current build.
 
 1. Click the green **Download Windows ZIP** button above, or go to the [latest release](https://github.com/naimasultana553-sys/LAST_STAND/releases/latest).
-2. Download `LAST_STAND-Windows-v1.0.2.zip`.
+2. Download `LAST_STAND-Windows-v1.1.0.zip`.
 3. Extract the ZIP into any folder.
 4. Open `LAST_STAND.exe`.
 5. Click **START** and play with keyboard and mouse.
@@ -52,6 +52,9 @@ If Windows SmartScreen appears, choose **More info → Run anyway**. The build i
 3. **Mansion Entrance** — press **E** at the large wooden door, wait for the slow creak, then walk through. No teleport is used.
 4. **Warehouse Fight** — survive three waves of infected.
 5. **Results** — **SURVIVOR** or **GAME OVER**, with kills, waves and time, plus restart/title options.
+6. **Optional Chapter** — on `SURVIVOR`, click **CONTINUE** to enter **Mansion Search**: clear ten infected, take the rusty cellar key, find the fuse, climb to the upper floor, take the car key, cross the garage and escape.
+
+The original warehouse loop is untouched; the chapter is only reachable through the `CONTINUE` button.
 
 **SKIP** on the approach HUD jumps directly into the warehouse fight.
 
@@ -76,7 +79,7 @@ If Windows SmartScreen appears, choose **More info → Run anyway**. The build i
 | `R` | Reload |
 | `G` | Grenade |
 | `F` | Toggle handheld torch |
-| `E` | Open mansion door |
+| `E` | Open mansion door / take chapter item / unlock chapter door / start car |
 | `Esc` / `P` | Pause |
 | Square HUD button | Pause |
 | `SKIP` button | Skip approach |
@@ -119,6 +122,10 @@ Screenshots are captured from the built scene and lightly colour-graded for read
 
 ![Results panel](docs/screenshots/08-results-panel.png)
 
+### Optional Mansion Search chapter
+
+![Mansion Search chapter](docs/screenshots/09-mansion-chapter.png)
+
 ---
 
 ## Features
@@ -129,7 +136,9 @@ Screenshots are captured from the built scene and lightly colour-graded for read
 - Wave-based enemy spawner with escalating difficulty
 - Four procedural infected variants with individual scale, tint, posture and gait variation
 - Playable mansion approach with stone gate, forest, fog, mud road and hinged wooden door
-- Central state machine for `Home`, `Approach`, `Playing`, `Paused`, `Victory` and `Defeat`
+- Optional post-win mansion chapter with foyer, cellar, ramp, upper floor, garage and walk-through doors
+- Chapter objectives: 10 kills → rusty cellar key → fuse → car key → garage escape, with infected followers
+- Central state machine for `Home`, `Approach`, `Playing`, `Paused`, `Victory`, `Chapter` and `Escaped`
 - uGUI + TextMeshPro HUD and panel system managed by a single `UIManager`
 - Main menu, settings, pause, victory and defeat panels
 - Fullscreen toggle saved with `PlayerPrefs`
@@ -152,13 +161,15 @@ Screenshots are captured from the built scene and lightly colour-graded for read
 | `UIManager.cs` | Menu/panel navigation, pause, settings, fullscreen and transitions |
 | `ApproachEnvironment.cs` | Approach render settings, audio and mansion exit trigger |
 | `MansionDoor.cs` | Door prompt, creak animation and walk-through transition |
+| `MansionChapter.cs` | Optional chapter stages, objectives, pickups, followers and escape |
+| `ChapterInteractable.cs` | Chapter keys, hinges, slow door creak and collision handling |
 | `AudioManager.cs` | Procedural ambience, footsteps, gunshots, impacts and UI sounds |
 
 ### Asset pipeline
 
 The entire scene can be regenerated from code:
 
-- `LastStandBuilder.cs` builds the scene, UI, environment, lighting, waves and wiring.
+- `LastStandBuilder.cs` builds the scene, UI, warehouse, approach, chapter rooms, lighting, navigation, waves and wiring.
 - `LastStandAssetFactory.cs` generates materials, textures, meshes, prefabs and audio clips.
 - `AssetSlots` is the central swap board for replacing placeholder zombies, textures and sounds with final assets.
 

@@ -39,6 +39,7 @@ namespace LastStand.Editor
             UIManager ui = Find<UIManager>("UI_Canvas");
             GameObject warehouse = FindGameObject("WAREHOUSE");
             GameObject approach = FindGameObject("JUNGLE_APPROACH");
+            GameObject chapterRoot = FindGameObject("MANSION_CHAPTER");
             Volume volume = Find<Volume>("GlobalVolume");
             VolumeProfile warehouseProfile = volume != null ? volume.sharedProfile : null;
             VolumeProfile approachProfile = Find<ApproachEnvironment>("ApproachEnvironment") != null
@@ -47,6 +48,7 @@ namespace LastStand.Editor
 
             bool warehouseActive = warehouse != null && warehouse.activeSelf;
             bool approachActive = approach != null && approach.activeSelf;
+            bool chapterActive = chapterRoot != null && chapterRoot.activeSelf;
             RenderMode originalCanvasMode = canvas != null ? canvas.renderMode : RenderMode.ScreenSpaceOverlay;
             Camera originalCanvasCamera = canvas != null ? canvas.worldCamera : null;
             Vector3 homePos = homeCamera != null ? homeCamera.transform.position : Vector3.zero;
@@ -147,6 +149,25 @@ namespace LastStand.Editor
                     }
                 });
 
+                ConfigureChapter(warehouse, approach, chapterRoot, volume, warehouseProfile);
+                Render(fpsCamera, Path.Combine(output, "09-mansion-chapter.png"), () =>
+                {
+                    ShowOnly(ui, hud, null);
+                    if (hud != null)
+                    {
+                        ConfigureHud(hud, "CLEAR THE FOYER  10 / 10", 0, 74, 10);
+                        hud.SetWaveLabel("MANSION SEARCH");
+                        hud.SetObjective("CLEAR THE FOYER  10 / 10");
+                    }
+                    if (fpsCamera != null)
+                    {
+                        Vector3 origin = chapterRoot != null ? chapterRoot.transform.position : Vector3.zero;
+                        fpsCamera.transform.position = origin + new Vector3(0f, 1.78f, -7f);
+                        LookAt(fpsCamera, origin + new Vector3(0f, 1.55f, 5f));
+                        fpsCamera.fieldOfView = 72f;
+                    }
+                });
+
                 ConfigureWarehouse(warehouse, approach, volume, warehouseProfile);
                 Render(homeCamera, Path.Combine(output, "06-pause-panel.png"), () =>
                 {
@@ -203,6 +224,7 @@ namespace LastStand.Editor
 
                 if (warehouse != null) warehouse.SetActive(warehouseActive);
                 if (approach != null) approach.SetActive(approachActive);
+                if (chapterRoot != null) chapterRoot.SetActive(chapterActive);
                 if (volume != null) volume.sharedProfile = warehouseProfile;
                 RenderSettings.fogColor = fogColor;
                 RenderSettings.fogDensity = fogDensity;
@@ -234,6 +256,20 @@ namespace LastStand.Editor
             RenderSettings.ambientLight = new Color(0.52f, 0.56f, 0.62f);
             SetLightMultiplier(2.8f);
             SetExposure(profile, 1.2f);
+        }
+
+        static void ConfigureChapter(GameObject warehouse, GameObject approach, GameObject chapter,
+            Volume volume, VolumeProfile profile)
+        {
+            if (warehouse != null) warehouse.SetActive(false);
+            if (approach != null) approach.SetActive(false);
+            if (chapter != null) chapter.SetActive(true);
+            if (volume != null) volume.sharedProfile = profile;
+            RenderSettings.fogColor = new Color(0.1f, 0.09f, 0.085f);
+            RenderSettings.fogDensity = 0.018f;
+            RenderSettings.ambientLight = new Color(0.4f, 0.37f, 0.34f);
+            SetLightMultiplier(2.6f);
+            SetExposure(profile, 1.15f);
         }
 
         static void CacheLighting()
